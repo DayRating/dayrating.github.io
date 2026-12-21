@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f4f6fa">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <title>Day Rating</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="apple-touch-icon" href="icon-180.png">
+  <link rel="stylesheet" href="style.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <header class="app-header">
+    <div class="app-brand"><span class="brand-icon">↗</span><span>Day Rating</span></div>
+    <span id="header-date" class="header-date"></span>
+  </header>
+  <main class="app-main">
+    <!-- TODAY: one entry per calendar date -->
+    <section id="today" class="page">
+      <div class="page-heading"><div><h1>Today</h1><p id="today-date"></p></div><span id="today-status" class="status"></span></div>
+      <form id="today-form" class="card rating-card">
+        <label class="field-title" for="today-rating">How was your day?</label>
+        <div class="score-display"><output id="today-value" for="today-rating">50</output><span>/ 100</span></div>
+        <input id="today-rating" class="rating-slider" type="range" min="0" max="100" value="50" step="1">
+        <div class="range-labels"><span>Terrible</span><span>Great</span></div>
+        <label class="field-title notes-label" for="today-notes">Notes <span>optional</span></label>
+        <textarea id="today-notes" rows="4" placeholder="What made today memorable?"></textarea>
+        <button id="today-save" class="primary" type="submit" disabled>Save entry</button>
+        <p id="today-message" role="status" class="feedback"></p>
+      </form>
+      <div class="summary">
+        <div class="card metric"><span>7-day average</span><strong id="today-average">—</strong></div>
+        <div class="card metric"><span>Days logged</span><strong id="today-total">0</strong></div>
+      </div>
+    </section>
+
+    <!-- HISTORY: selected chart period and a complete entry list -->
+    <section id="history" class="page" hidden>
+      <div class="page-heading"><div><h1>History</h1><p>Look back on your days.</p></div><button id="add-entry" class="secondary" disabled>+ Add entry</button></div>
+      <div class="card chart-card">
+        <div class="chart-heading"><h2>Rating trends</h2><span id="chart-dates" class="muted"></span></div>
+        <div class="periods" id="periods" aria-label="Chart time period">
+          <button class="active" data-period="7" aria-pressed="true">1W</button>
+          <button data-period="30" aria-pressed="false">1M</button>
+          <button data-period="90" aria-pressed="false">3M</button>
+          <button data-period="365" aria-pressed="false">1Y</button>
+        </div>
+        <div id="chart" class="chart" aria-label="Daily rating trend"></div>
+        <p id="chart-summary" class="muted chart-summary"></p>
+        <div id="chart-selected" class="chart-selected" hidden>
+          <div><strong id="selected-rating"></strong><span id="selected-date"></span></div>
+          <button id="edit-selected" class="secondary">Edit entry</button>
+        </div>
+      </div>
+      <div class="section-heading"><h2>All entries</h2><span id="entry-count" class="muted"></span></div>
+      <div id="entries" class="entry-list"></div>
+    </section>
+
+    <!-- SETTINGS: local data and CSV backup -->
+    <section id="settings" class="page" hidden>
+      <div class="page-heading"><div><h1>Settings</h1><p>Manage your journal.</p></div></div>
+      <div class="card settings-card">
+        <h2>Data management</h2>
+        <div class="setting-row"><div><strong>Export CSV</strong><p>Download a backup including dates, ratings and notes.</p></div><button id="export-csv" class="secondary" disabled>Export</button></div>
+        <div class="setting-row"><div><strong>Import CSV</strong><p>Add or update entries by date. Supports your original Date,Rating format.</p></div><button id="import-csv" class="secondary" disabled>Import</button></div>
+        <input id="csv-file" type="file" accept=".csv,text/csv" hidden>
+        <p id="settings-message" role="status" class="feedback"></p>
+      </div>
+      <div class="card settings-card">
+        <h2>Storage</h2>
+        <div class="setting-row"><div><strong>On this device</strong><p>Entries are saved in your browser, not GitHub. Export regularly to protect your data. Moving to a different web address or device may require importing your backup.</p></div></div>
+      </div>
+      <div class="card settings-card">
+        <h2>Home screen</h2>
+        <p class="muted">After deploying to a permanent HTTPS address, open the app in Safari, choose Share, then Add to Home Screen. Offline use is supported once the app has cached its files.</p>
+      </div>
+    </section>
+  </main>
+  <nav class="tabs" aria-label="Main navigation">
+    <button data-tab="today" class="tab active" aria-current="page"><span aria-hidden="true">◉</span>Today</button>
+    <button data-tab="history" class="tab"><span aria-hidden="true">↗</span>History</button>
+    <button data-tab="settings" class="tab"><span aria-hidden="true">⚙</span>Settings</button>
+  </nav>
+
+  <!-- Shared editor for adding, editing, and deleting historical entries. -->
+  <dialog id="editor" class="editor">
+    <form id="editor-form">
+      <div class="dialog-heading"><h2 id="editor-title">Add entry</h2><button id="close-editor" type="button" class="icon-button" aria-label="Close">×</button></div>
+      <label class="field-title" for="editor-date">Date</label>
+      <input type="date" id="editor-date" required>
+      <label class="field-title" for="editor-rating">Daily rating</label>
+      <div class="score-display compact"><output id="editor-value" for="editor-rating">50</output><span>/ 100</span></div>
+      <input id="editor-rating" class="rating-slider" type="range" value="50" min="0" max="100" step="1">
+      <div class="range-labels"><span>Terrible</span><span>Great</span></div>
+      <label class="field-title notes-label" for="editor-notes">Notes <span>optional</span></label>
+      <textarea id="editor-notes" rows="3" placeholder="What was your day like?"></textarea>
+      <p id="editor-message" role="status" class="feedback"></p>
+      <button id="editor-save" type="submit" class="primary">Save entry</button>
+      <button id="delete-entry" type="button" class="danger" hidden>Delete entry</button>
+    </form>
+  </dialog>
+  <noscript>Enable JavaScript to use Day Rating.</noscript>
+</body>
+</html>
