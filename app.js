@@ -507,9 +507,7 @@ async function init() {
     feedback("settings-message", "Browser storage is unavailable.", true);
     console.error(error);
   }
-  if ("serviceWorker" in navigator && window.isSecureContext) {
-    navigator.serviceWorker.register("./sw.js").catch(error => console.warn("Offline setup unavailable:", error));
-  }
+  // Service worker registration and updates are now managed in updates.js.
 }
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden && db && displayedToday !== dateKey()) {

@@ -125,3 +125,16 @@ textarea::placeholder { color: var(--muted); }
   outline: 3px solid var(--accent);
   outline-offset: 3px;
 }
+
+/* In-app release notification */
+.update-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+.update-banner strong { font-size: 14px; }
+#app-version { font-variant-numeric: tabular-nums; }

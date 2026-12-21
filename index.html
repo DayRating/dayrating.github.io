@@ -5,11 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#f4f6fa">
   <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="app-version" content="1.2.0">
   <title>Day Rating</title>
   <link rel="manifest" href="manifest.json">
   <link rel="apple-touch-icon" href="icon-180.png">
-  <link rel="stylesheet" href="style.css">
-  <script src="app.js" defer></script>
+  <link rel="stylesheet" href="style.css?v=1.2.0">
+  <script src="app.js?v=1.2.0" defer></script>
+  <script src="updates.js?v=1.2.0" defer></script>
 </head>
 <body>
   <header class="app-header">
@@ -17,6 +19,10 @@
     <span id="header-date" class="header-date"></span>
   </header>
   <main class="app-main">
+    <aside id="update-banner" class="card update-banner" hidden>
+      <strong id="update-banner-text">New app version available</strong>
+      <button id="view-update" class="secondary" type="button">View update</button>
+    </aside>
     <!-- TODAY: one entry per calendar date -->
     <section id="today" class="page">
       <div class="page-heading"><div><h1>Today</h1><p id="today-date"></p></div><span id="today-status" class="status"></span></div>
@@ -82,6 +88,18 @@
       <div class="card settings-card">
         <h2>Storage</h2>
         <div class="setting-row"><div><strong>On this device</strong><p>Entries are saved in your browser, not GitHub. Export regularly to protect your data. Moving to a different web address or device may require importing your backup.</p></div></div>
+      </div>
+      <div class="card settings-card" id="app-updates-card">
+        <h2>App updates</h2>
+        <div class="setting-row">
+          <strong>Installed version</strong><span class="muted" id="app-version">1.2.0</span>
+        </div>
+        <div class="setting-row">
+          <div><strong>Check for updates</strong><p>Get the latest published release without deleting your journal.</p></div>
+          <button id="check-updates" class="secondary" type="button" disabled>Check</button>
+        </div>
+        <p class="feedback" id="update-status" role="status">Checking app version…</p>
+        <button id="restart-update" class="primary" type="button" hidden>Restart to update</button>
       </div>
       <div class="card settings-card">
         <h2>Home screen</h2>
