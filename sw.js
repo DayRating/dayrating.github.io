@@ -1,5 +1,5 @@
 // Increment this version when publishing new app files.
-const CACHE = "day-rating-shell-v1";
+const CACHE = "day-rating-shell-v2";
 const FILES = ["./", "./index.html", "./style.css", "./app.js", "./manifest.json", "./icon-180.png", "./icon-192.png", "./icon-512.png"];
 self.addEventListener("install", event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(FILES)).then(() => self.skipWaiting()));

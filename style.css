@@ -108,3 +108,20 @@ textarea::placeholder { color: var(--muted); }
   .card { padding: 16px; }
   .chart-heading { align-items: start; flex-direction: column; gap: 4px; }
 }
+
+/* Rating-scale preference */
+.scale-select {
+  flex-shrink: 0;
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 9px 12px;
+  min-height: 40px;
+  font: inherit;
+  font-size: 16px;
+}
+.scale-select:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 3px;
+}

@@ -22,7 +22,7 @@
       <div class="page-heading"><div><h1>Today</h1><p id="today-date"></p></div><span id="today-status" class="status"></span></div>
       <form id="today-form" class="card rating-card">
         <label class="field-title" for="today-rating">How was your day?</label>
-        <div class="score-display"><output id="today-value" for="today-rating">50</output><span>/ 100</span></div>
+        <div class="score-display"><output id="today-value" for="today-rating">50</output><span data-rating-max>/ 100</span></div>
         <input id="today-rating" class="rating-slider" type="range" min="0" max="100" value="50" step="1">
         <div class="range-labels"><span>Terrible</span><span>Great</span></div>
         <label class="field-title notes-label" for="today-notes">Notes <span>optional</span></label>
@@ -62,6 +62,17 @@
     <section id="settings" class="page" hidden>
       <div class="page-heading"><div><h1>Settings</h1><p>Manage your journal.</p></div></div>
       <div class="card settings-card">
+        <h2>Preferences</h2>
+        <div class="setting-row">
+          <div><label for="rating-scale"><strong>Rating scale</strong></label><p>Choose how ratings are displayed.</p></div>
+          <select id="rating-scale" class="scale-select">
+            <option value="100">0–100</option>
+            <option value="10">0–10</option>
+          </select>
+        </div>
+        <p id="rating-scale-message" class="feedback" role="status"></p>
+      </div>
+      <div class="card settings-card">
         <h2>Data management</h2>
         <div class="setting-row"><div><strong>Export CSV</strong><p>Download a backup including dates, ratings and notes.</p></div><button id="export-csv" class="secondary" disabled>Export</button></div>
         <div class="setting-row"><div><strong>Import CSV</strong><p>Add or update entries by date. Supports your original Date,Rating format.</p></div><button id="import-csv" class="secondary" disabled>Import</button></div>
@@ -91,7 +102,7 @@
       <label class="field-title" for="editor-date">Date</label>
       <input type="date" id="editor-date" required>
       <label class="field-title" for="editor-rating">Daily rating</label>
-      <div class="score-display compact"><output id="editor-value" for="editor-rating">50</output><span>/ 100</span></div>
+      <div class="score-display compact"><output id="editor-value" for="editor-rating">50</output><span data-rating-max>/ 100</span></div>
       <input id="editor-rating" class="rating-slider" type="range" value="50" min="0" max="100" step="1">
       <div class="range-labels"><span>Terrible</span><span>Great</span></div>
       <label class="field-title notes-label" for="editor-notes">Notes <span>optional</span></label>

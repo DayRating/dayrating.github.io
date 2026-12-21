@@ -12,6 +12,20 @@ let editingDate = null;
 let activeTab = "today";
 let displayedToday = null;
 
+// The database always stores integer ratings from 0 to 100.
+// This setting only changes the way the same values are presented.
+const SCALE_KEY = "day-rating-display-scale";
+let ratingScale = 100;
+try {
+  if (localStorage.getItem(SCALE_KEY) === "10") ratingScale = 10;
+} catch (error) {
+  console.warn("Rating preference unavailable:", error);
+}
+
+function formatRating(rating) {
+  return ratingScale === 10 ? (Number(rating) / 10).toFixed(1) : String(rating);
+}
+
 function dateKey(date = new Date()) {
   const y = date.getFullYear();
   const m = String(date.getMonth() + 1).padStart(2, "0");
@@ -51,14 +65,17 @@ function dayNumber(key) {
 }
 
 function average(items) {
-  return items.length ? (items.reduce((sum, e) => sum + e.rating, 0) / items.length).toFixed(1) : "—";
+  if (!items.length) return "—";
+  const mean = items.reduce((sum, e) => sum + e.rating, 0) / items.length;
+  return (ratingScale === 10 ? mean / 10 : mean).toFixed(1);
 }
 function feedback(id, message = "", error = false) {
   $(id).textContent = message;
   $(id).classList.toggle("error", error);
 }
 function sliderValue(input, output) {
-  $(output).value = $(input).value;
+  $(output).value = formatRating($(input).value);
+  $(input).setAttribute("aria-valuetext", formatRating($(input).value) + " out of " + ratingScale);
   $(input).style.setProperty("--progress", $(input).value + "%");
 }
 
@@ -185,7 +202,7 @@ function renderHistory() {
       const content = element("div", "entry-content");
       content.append(element("strong", "", formatDate(entry.date)));
       if (entry.notes) content.append(element("p", "", entry.notes));
-      row.append(element("span", "entry-score", entry.rating), content, element("span", "entry-chevron", "›"));
+      row.append(element("span", "entry-score", formatRating(entry.rating)), content, element("span", "entry-chevron", "›"));
       row.addEventListener("click", () => openEditor(entry));
       list.append(row);
     });
@@ -207,7 +224,7 @@ function renderChart() {
   const start = startOfPeriod(period);
   const points = entries.filter(e => e.date >= start && e.date <= end).sort((a, b) => a.date.localeCompare(b.date));
   $("chart-dates").textContent = formatDate(start, true) + " – " + formatDate(end, true);
-  $("chart-summary").textContent = points.length ? "Average " + average(points) + " · " + points.length + (points.length === 1 ? " day logged" : " days logged") : "";
+  $("chart-summary").textContent = points.length ? "Average " + average(points) + " / " + ratingScale + " · " + points.length + (points.length === 1 ? " day logged" : " days logged") : "";
   const chart = $("chart");
   chart.replaceChildren();
   if (!points.length) {
@@ -218,13 +235,13 @@ function renderChart() {
   if (!points.some(e => e.date === selectedDate)) selectedDate = null;
   const width = Math.max(270, Math.round(chart.clientWidth));
   const height = width > 480 ? 255 : 215;
-  const left = 32, right = 14, top = 15, bottom = height - 28;
+  const left = ratingScale === 10 ? 40 : 32, right = 14, top = 15, bottom = height - 28;
   const X = date => left + (dayNumber(date) - dayNumber(start)) / (period - 1) * (width - left - right);
   const Y = rating => bottom - rating / 100 * (bottom - top);
   const svg = svgElement("svg", { viewBox: "0 0 " + width + " " + height, role: "group", "aria-label": "Rating chart. Tap a point or use keyboard to select an entry." });
   [0, 25, 50, 75, 100].forEach(value => {
     svg.append(svgElement("line", { x1: left, x2: width - right, y1: Y(value), y2: Y(value), class: "gridline" }));
-    svg.append(svgElement("text", { x: left - 8, y: Y(value) + 4, "text-anchor": "end", class: "axis-label" }, value));
+    svg.append(svgElement("text", { x: left - 8, y: Y(value) + 4, "text-anchor": "end", class: "axis-label" }, formatRating(value)));
   });
   // Keep labels sparse and position them according to calendar dates.
   const tickCount = width < 340 ? 3 : 4;
@@ -260,9 +277,9 @@ function renderChart() {
   }
   points.forEach(entry => {
     const active = entry.date === selectedDate;
-    const dot = svgElement("circle", { cx: X(entry.date), cy: Y(entry.rating), r: active ? Math.max(6, pointRadius + 2) : pointRadius, class: active ? "selected-point" : "point", tabindex: "0", role: "button", "aria-label": formatDate(entry.date) + ", rating " + entry.rating, "aria-pressed": String(active) });
+    const dot = svgElement("circle", { cx: X(entry.date), cy: Y(entry.rating), r: active ? Math.max(6, pointRadius + 2) : pointRadius, class: active ? "selected-point" : "point", tabindex: "0", role: "button", "aria-label": formatDate(entry.date) + ", rating " + formatRating(entry.rating) + " out of " + ratingScale, "aria-pressed": String(active) });
     circles.set(entry.date, dot);
-    dot.append(svgElement("title", {}, formatDate(entry.date) + ": " + entry.rating));
+    dot.append(svgElement("title", {}, formatDate(entry.date) + ": " + formatRating(entry.rating) + " / " + ratingScale));
     dot.addEventListener("click", event => { event.stopPropagation(); select(entry); });
     dot.addEventListener("keydown", event => {
       if (event.key === "Enter" || event.key === " ") { event.preventDefault(); select(entry); }
@@ -283,7 +300,7 @@ function renderChart() {
 function showSelection(entry) {
   $("chart-selected").hidden = !entry;
   if (entry) {
-    $("selected-rating").textContent = entry.rating + " / 100";
+    $("selected-rating").textContent = formatRating(entry.rating) + " / " + ratingScale;
     $("selected-date").textContent = formatDate(entry.date);
   }
 }
@@ -453,8 +470,34 @@ $("csv-file").addEventListener("change", async event => {
   }
 });
 
-// -------- 8. Startup and offline app support --------
+// -------- 8. Rating-scale preference and startup --------
+function applyRatingScale() {
+  $("rating-scale").value = String(ratingScale);
+  document.querySelectorAll("[data-rating-max]").forEach(node => {
+    node.textContent = "/ " + ratingScale;
+  });
+  sliderValue("today-rating", "today-value");
+  sliderValue("editor-rating", "editor-value");
+  if (db) {
+    // Keep any unsaved draft. Only its presentation needs to change.
+    renderToday(false);
+    renderHistory();
+  }
+}
+
+$("rating-scale").addEventListener("change", () => {
+  ratingScale = $("rating-scale").value === "10" ? 10 : 100;
+  applyRatingScale();
+  try {
+    localStorage.setItem(SCALE_KEY, String(ratingScale));
+    feedback("rating-scale-message");
+  } catch (error) {
+    feedback("rating-scale-message", "Preference changed for this session, but could not be saved.", true);
+  }
+});
+
 async function init() {
+  applyRatingScale();
   try {
     db = await openDatabase();
     await refresh(true);
