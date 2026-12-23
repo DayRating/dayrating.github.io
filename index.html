@@ -10,6 +10,12 @@
   <link rel="manifest" href="manifest.json">
   <link rel="apple-touch-icon" href="icon-180.png">
   <link rel="stylesheet" href="style.css?v=1.2.2">
+  <script src="firebase-app-compat.js" defer></script>
+  <script src="firebase-auth-compat.js" defer></script>
+  <script src="firebase-firestore-compat.js" defer></script>
+  <script src="firebase-config.js" defer></script>
+  <script src="accounts.js" defer></script>
+  <script src="cloud.js" defer></script>
   <script src="app.js?v=1.2.2" defer></script>
   <script src="updates.js?v=1.2.2" defer></script>
 </head>
@@ -19,12 +25,22 @@
     <span id="header-date" class="header-date"></span>
   </header>
   <main class="app-main">
+    <p id="sync-notice" role="status" class="feedback" hidden></p>
     <aside id="update-banner" class="card update-banner" hidden>
       <strong id="update-banner-text">New app version available</strong>
       <button id="view-update" class="secondary" type="button">View update</button>
     </aside>
     <!-- TODAY: one entry per calendar date -->
     <section id="today" class="page">
+      <aside id="invitation" class="card settings-card" hidden>
+        <h2>Keep your journal safe and in sync</h2>
+        <p>Create a free account to access your entries across devices, recover your journal on a new phone, and sync changes when you're back online.</p>
+        <div class="actions">
+          <button class="primary" data-account="create">Create account</button>
+          <button class="secondary" data-account="login">Sign in</button>
+          <button class="secondary" id="dismiss">Maybe later</button>
+        </div>
+      </aside>
       <div class="page-heading"><div><h1>Today</h1><p id="today-date"></p></div><span id="today-status" class="status"></span></div>
       <form id="today-form" class="card rating-card">
         <label class="field-title" for="today-rating">How was your day?</label>
@@ -73,6 +89,29 @@
     <section id="settings" class="page" hidden>
       <div class="page-heading"><div><h1>Settings</h1><p>Manage your journal.</p></div></div>
       <div class="card settings-card">
+        <h2>Account</h2>
+        <strong id="identity">Using Day Rating locally</strong>
+        <p id="account-details">Your entries stay on this device. A free account lets you sync across devices and recover your journal on a new phone.</p>
+        <div class="actions" id="guest-actions" hidden>
+          <button class="primary" data-account="create">Create account</button>
+          <button class="secondary" data-account="login">Sign in</button>
+        </div>
+        <div class="actions" id="verify-actions" hidden>
+          <button class="primary" id="verified">I've verified my email</button>
+          <button class="secondary" id="resend">Resend email</button>
+        </div>
+        <div id="cloud-actions" hidden>
+          <p id="sync-status" role="status"></p>
+          <p class="muted" id="last-sync"></p>
+          <button class="secondary" id="transfer" hidden>Transfer local entries</button>
+        </div>
+        <div class="actions" id="user-actions" hidden>
+          <button class="secondary" id="logout">Sign out</button>
+          <button class="danger" data-account="erase">Delete account</button>
+        </div>
+        <p id="account-message" role="status" class="feedback"></p>
+      </div>
+      <div class="card settings-card">
         <h2>Preferences</h2>
         <div class="setting-row">
           <div><label for="rating-scale"><strong>Rating scale</strong></label><p>Choose how ratings are displayed.</p></div>
@@ -92,7 +131,12 @@
       </div>
       <div class="card settings-card">
         <h2>Storage</h2>
-        <div class="setting-row"><div><strong>On this device</strong><p>Your entries are stored in this browser on this device. Export a backup regularly to keep your data safe. You can import your backup when switching devices or browsers.</p></div></div>
+        <p id="storage-description">Your entries are stored in this browser on this device. Export a backup regularly to keep your data safe. You can import your backup when switching devices or browsers.</p>
+        <details><summary>Recently Deleted</summary>
+          <p class="muted">Restore entries for up to 30 days. Replacing a deleted date removes its old entry.</p>
+          <div id="trash-list"></div>
+          <p id="trash-message" role="status" class="feedback"></p>
+        </details>
       </div>
       <div class="card settings-card" id="app-updates-card">
         <h2>App updates</h2>
@@ -119,6 +163,18 @@
   </nav>
 
   <!-- Shared editor for adding, editing, and deleting historical entries. -->
+  <dialog id="account-dialog" class="editor">
+    <form id="account-form">
+      <div class="dialog-heading"><h2 id="account-title"></h2><button id="cancel-auth" type="button" class="icon-button" aria-label="Close">×</button></div>
+      <p id="account-help" class="muted"></p>
+      <label>Email<input type="email" id="email" autocomplete="username" required></label>
+      <label id="password-label">Password<input type="password" id="password" autocomplete="current-password" required></label>
+      <label id="trust-label"><input type="checkbox" id="trust"> Trusted device — stay signed in and keep an offline copy of this journal here.</label>
+      <p id="auth-message" class="feedback" role="status"></p>
+      <button id="submit-auth" class="primary">Continue</button>
+      <button id="forgot" class="secondary" type="button">Forgot password?</button>
+    </form>
+  </dialog>
   <dialog id="editor" class="editor">
     <form id="editor-form">
       <div class="dialog-heading"><h2 id="editor-title">Add entry</h2><button id="close-editor" type="button" class="icon-button" aria-label="Close">×</button></div>

@@ -114,6 +114,13 @@ textarea::placeholder { color: var(--muted); }
 .tab.active { color: var(--accent); }
 .editor { border: 1px solid var(--line); width: min(480px, calc(100% - 24px)); max-height: 90dvh; overflow-y: auto; border-radius: 22px; padding: 22px; background: var(--card); color: var(--text); }
 .editor::backdrop { background: #10182880; }
+.actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+#identity, #account-message, #auth-message { overflow-wrap: anywhere; }
+#account-form input:not([type=checkbox]) { display: block; width: 100%; padding: 11px; margin-top: 6px; font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; }
+#invitation, #sync-notice { margin-bottom: 16px; }
+#trash-list > div, #transfer { margin-top: 12px; }
+#trash-list strong { flex-basis: 100%; }
+summary { cursor: pointer; font-weight: 600; }
 .dialog-heading { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
 .icon-button { border: 0; background: var(--bg); color: var(--muted); border-radius: 50%; width: 35px; height: 35px; font-size: 25px; }
 .danger { border: 0; background: transparent; color: var(--danger); padding: 12px; font-weight: 650; }

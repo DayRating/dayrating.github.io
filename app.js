@@ -74,12 +74,15 @@ function feedback(id, message = "", error = false) {
   $(id).classList.toggle("error", error);
 }
 let confirmationTimer;
-function showConfirmation(updated) {
+function toastMessage(message) {
   const toast = $("entry-toast");
   clearTimeout(confirmationTimer);
-  $("entry-confirmation").textContent = updated ? "Entry updated" : "Entry saved";
+  $("entry-confirmation").textContent = message;
   toast.classList.add("visible");
   confirmationTimer = setTimeout(() => toast.classList.remove("visible"), 3000);
+}
+function showConfirmation(updated) {
+  toastMessage(journal.pending ? "Saved offline · Sync pending" : updated ? "Entry updated" : "Entry saved");
 }
 function sliderValue(input, output) {
   $(output).value = formatRating($(input).value);
@@ -101,7 +104,7 @@ function openDatabase() {
   });
 }
 
-function loadEntries() {
+function loadLocal() {
   return new Promise((resolve, reject) => {
     const request = db.transaction(STORE, "readonly").objectStore(STORE).getAll();
     request.onsuccess = () => resolve(request.result.sort((a, b) => b.date.localeCompare(a.date)));
@@ -109,7 +112,7 @@ function loadEntries() {
   });
 }
 
-function writeEntries(records, deleteDate = null) {
+function writeLocal(records, deleteDate = null) {
   return new Promise((resolve, reject) => {
     const tx = db.transaction(STORE, "readwrite");
     const store = tx.objectStore(STORE);
@@ -121,10 +124,55 @@ function writeEntries(records, deleteDate = null) {
   });
 }
 
-async function refresh(resetToday = false) {
-  entries = await loadEntries();
+const localJournal = { load: loadLocal, write: writeLocal };
+let journal = localJournal;
+let deleted = [];
+const retention = 30 * 86400000;
+function writeEntries(records, deleteDate = null) {
+  return journal.write(records, deleteDate);
+}
+function displayJournal(rows, resetToday) {
+  entries = rows.filter(row => !row.deletedAt);
+  deleted = rows.filter(row => row.deletedAt && Date.now() - row.deletedAt < retention);
   renderToday(resetToday);
   renderHistory();
+  renderDeleted();
+}
+async function refresh(resetToday = false) {
+  const source = journal;
+  const rows = await source.load();
+  if (journal === source) displayJournal(rows, resetToday);
+}
+function renderDeleted() {
+  const list = $("trash-list");
+  list.replaceChildren();
+  if (!deleted.length) list.append(element("p", "muted", "No recently deleted entries."));
+  for (const row of deleted) {
+    const item = element("div", "actions");
+    const restore = element("button", "secondary", "Restore");
+    const remove = element("button", "danger", "Delete forever");
+    item.append(element("strong", "", formatDate(row.date)), restore, remove);
+    list.append(item);
+    async function change(permanent) {
+      if (permanent && !confirm("Permanently delete this entry?")) return;
+      try {
+        restore.disabled = remove.disabled = true;
+        await writeEntries(permanent ? [] : [{ ...row, deletedAt: null }], permanent ? row.date : null);
+        await refresh(row.date === dateKey());
+        toastMessage(permanent ? "Entry deleted" : "Entry restored");
+      } catch (error) {
+        feedback("trash-message", error.message, true);
+      } finally {
+        restore.disabled = remove.disabled = false;
+      }
+    }
+    restore.onclick = () => change(false);
+    remove.onclick = () => change(true);
+  }
+}
+function confirmReuse(date) {
+  return !deleted.some(row => row.date === date) ||
+    confirm("This date has a recently deleted entry. Replace it permanently?");
 }
 
 function renderToday(reset = false) {
@@ -159,6 +207,10 @@ $("today-form").addEventListener("submit", async event => {
   }
   $("today-save").disabled = true;
   const updated = entries.some(entry => entry.date === displayedToday);
+  if (!updated && !confirmReuse(displayedToday)) {
+    $("today-save").disabled = false;
+    return;
+  }
   try {
     await writeEntries([{
       date: displayedToday,
@@ -384,6 +436,7 @@ $("editor-form").addEventListener("submit", async event => {
   if (date !== editingDate && entries.some(e => e.date === date)) {
     return feedback("editor-message", "An entry already exists for this date. Edit it from History instead.", true);
   }
+  if (!confirmReuse(date)) return;
   $("editor-save").disabled = true;
   const updated = editingDate !== null;
   try {
@@ -399,11 +452,13 @@ $("editor-form").addEventListener("submit", async event => {
   }
 });
 $("delete-entry").addEventListener("click", async () => {
-  if (!editingDate || !confirm("Delete the entry for " + formatDate(editingDate) + "? This cannot be undone.")) return;
+  if (!editingDate || !confirm("Move the entry for " + formatDate(editingDate) + " to Recently Deleted for 30 days?")) return;
   const deletingDate = editingDate;
   $("delete-entry").disabled = true;
   try {
-    await writeEntries([], deletingDate);
+    const row = entries.find(entry => entry.date === deletingDate);
+    if (!row) throw new Error("Entry no longer available.");
+    await writeEntries([{ ...row, deletedAt: Date.now() }]);
     await refresh(deletingDate === dateKey());
     $("editor").close();
   } catch (error) {
@@ -493,11 +548,13 @@ $("csv-file").addEventListener("change", async event => {
     const existing = new Set(entries.map(e => e.date));
     const updates = records.filter(e => existing.has(e.date)).length;
     const additions = records.length - updates;
-    if (!confirm("Import " + additions + " new entries and update " + updates + " existing entries by date?")) {
+    const replaces = records.filter(e => deleted.some(row => row.date === e.date)).length;
+    if (!confirm("Import " + additions + " new entries and update " + updates + " existing entries by date?" +
+      (replaces ? " This permanently replaces " + replaces + " recently deleted entries." : ""))) {
       feedback("settings-message", "Import canceled.");
       return;
     }
-    await writeEntries(records);
+    await journal.write(records, null, true);
     await refresh(records.some(e => e.date === dateKey()));
     feedback("settings-message", "Imported " + additions + " new and " + updates + " updated entries.");
   } catch (error) {
@@ -538,8 +595,7 @@ async function init() {
   applyRatingScale();
   try {
     db = await openDatabase();
-    await refresh(true);
-    ["today-save", "add-entry", "export-csv", "import-csv"].forEach(id => $(id).disabled = false);
+    await startAccounts();
   } catch (error) {
     feedback("today-message", "Browser storage could not be opened. Entries cannot be saved.", true);
     feedback("settings-message", "Browser storage is unavailable.", true);
