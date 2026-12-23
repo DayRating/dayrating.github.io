@@ -1,7 +1,7 @@
 {
-  "version": "1.3.6",
+  "version": "2.0.0",
   "sha256": {
-    "index.html": "c857f54a037eae7aa3d56b1882d808add3f413010b2789eccb04ecab64b13dda",
+    "index.html": "c0f411e5f6e47c1fb9d75feae64aab19fc10a9aac0df1b465f8d85659e849ae2",
     "style.css": "c916d6f07e1ee9fd18f7158c1e062776724506ec21737b9526cc7733600a3084",
     "app.js": "34e2c42c4a1eda83d819b68167babab32a0f1d311f83652d8acbcec5f7687522",
     "updates.js": "8d27600c7d3a089691682435cc6b1c48015882d28a41fd879ea8ad03a1c5d598",
