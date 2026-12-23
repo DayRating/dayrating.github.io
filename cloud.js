@@ -168,11 +168,12 @@ async function transferLocal() {
   }
 }
 
-async function logout(password) {
+async function logout(deletion = false) {
   if (cloud?.pending || cloud?.writing) throw new Error("Reconnect and wait for pending entries to sync before signing out.");
   const user = auth.currentUser;
-  if (password) {
-    await user.reauthenticateWithCredential(firebase.auth.EmailAuthProvider.credential(user.email, password));
+  if (deletion) {
+    if (!usesGoogle(user)) throw new Error("Sign in with Google first.");
+    await user.reauthenticateWithPopup(googleProvider());
     if (!cloud && user.emailVerified) throw new Error("Reload and retry deletion after signing in.");
   }
   if (cloud && !cloud.terminated) {
@@ -184,7 +185,7 @@ async function logout(password) {
     displayJournal([], true);
     $("chart").replaceChildren();
     $("editor-form").reset();
-    if (password) {
+    if (deletion) {
       await cloud.profile.set({ deleting: true });
       while (true) {
         const page = await cloud.collection.limit(200).get({ source: "server" });
@@ -196,14 +197,14 @@ async function logout(password) {
     }
     await cloud.store.terminate();
     cloud.terminated = true;
-    cloud.erased = Boolean(password);
+    cloud.erased = Boolean(deletion);
   }
   if (cloud?.persistent) {
     await cloud.store.clearPersistence();
     localStorage.removeItem("journal-ready-" + user.uid);
   }
-  if (password && !cloud?.erased && user.emailVerified) throw new Error("Reload and retry deletion after signing in.");
-  if (password) await user.delete();
+  if (deletion && !cloud?.erased && user.emailVerified) throw new Error("Reload and retry deletion after signing in.");
+  if (deletion) await user.delete();
   else await auth.signOut();
   location.reload();
 }

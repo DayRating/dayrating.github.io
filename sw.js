@@ -1,5 +1,5 @@
 // Generated release version: use release.py before every public deployment.
-const VERSION = "1.3.0";
+const VERSION = "1.3.6";
 const SCOPE = self.registration.scope;
 const CACHE_PREFIX = "day-rating-release:" + SCOPE + ":";
 const CACHE = CACHE_PREFIX + VERSION;

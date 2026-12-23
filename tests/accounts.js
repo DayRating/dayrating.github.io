@@ -20,17 +20,18 @@ async function runAccountChecks() {
   check(location.hostname === "127.0.0.1" && window.dayRatingConfig?.projectId === "demo-day-rating", "Requires local demo");
   await wait(() => !$("today-save").disabled, "startup");
   const email = sessionStorage.email ||= "demo" + Date.now() + "@example.test";
-  const password = "syntheticpass";
+  // The Auth emulator accepts simulated Google credentials. Never use live accounts here.
+  const credential = () => firebase.auth.GoogleAuthProvider.credential(JSON.stringify({
+    sub: email, email, email_verified: true
+  }));
+  auth.signInWithPopup = provider => {
+    check(provider.providerId === "google.com", "Expected Google provider");
+    return auth.signInWithCredential(credential());
+  };
   const row = { date: "2024-03-02", rating: 85, notes: "sample" };
-  async function codes() {
-    const response = await fetch("http://127.0.0.1:9099/emulator/v1/projects/demo-day-rating/oobCodes");
-    return (await response.json()).oobCodes.filter(r => r.email === email);
-  }
   function submit(mode) {
-    openAuth(mode);
-    $("email").value = email;
-    $("password").value = password;
-    $("trust").checked = mode === "create";
+    document.querySelector("#settings [data-account=" + mode + "]").click();
+    $("trust").checked = !sessionStorage.stage;
     $("submit-auth").click();
   }
   showTab("settings");
@@ -38,17 +39,14 @@ async function runAccountChecks() {
     check(!auth.currentUser && !(await loadLocal()).length, "Use an empty test origin");
     await writeLocal([row]);
     await refresh(true);
-    submit("create");
-    await wait(() => !busy && auth.currentUser, "registration");
-    check(!cloud && !$("verify-actions").hidden, "Unverified user should stay local");
+    window.confirm = () => false;
+    submit("google");
+    await wait(() => !busy && auth.currentUser, "Google registration");
     const path = "users/" + auth.currentUser.uid + "/entries/" + row.date;
     // A second client can check rules without starting the primary persistent store.
     const other = firebase.initializeApp(window.dayRatingConfig, "second").firestore();
     other.useEmulator("127.0.0.1", 8080, { mockUserToken: { sub: auth.currentUser.uid, email_verified: false } });
     await denied(other.doc(path).get({ source: "server" }));
-    await auth.applyActionCode((await codes())[0].oobCode);
-    window.confirm = () => false;
-    $("verified").click();
     await wait(() => cloud?.online && !busy && !$("transfer").hidden, "verification");
     check(!entries.length, "Declining should retain local data only");
     window.confirm = () => true;
@@ -87,25 +85,24 @@ async function runAccountChecks() {
   }
   if (sessionStorage.stage === "logout") {
     check(!auth.currentUser && !entries.length, "Guest isolation failed");
-    submit("reset");
-    await wait(() => !busy, "password reset");
-    check((await codes()).some(code => code.requestType === "PASSWORD_RESET"), "Missing password reset");
-    $("cancel-auth").click();
-    submit("login");
+    submit("google");
     await wait(() => cloud?.online && entries.length === 1 && !busy, "login");
     check(!trusted, "Shared device persisted session");
     window.confirm = () => true;
     sessionStorage.stage = "erase";
+    const user = auth.currentUser;
+    user.reauthenticateWithPopup = provider => {
+      check(provider.providerId === "google.com", "Google reauthentication required");
+      return user.reauthenticateWithCredential(credential());
+    };
+    sessionStorage.originalUid = user.uid;
     submit("erase");
     return;
   }
   check(!auth.currentUser, "Still signed in after account deletion");
-  try {
-    await auth.signInWithEmailAndPassword(email, password);
-    throw new Error("Deleted account still works");
-  } catch (error) {
-    check(["auth/user-not-found", "auth/invalid-credential"].includes(error.code), error.message);
-  }
+  const fresh = await auth.signInWithCredential(credential());
+  check(fresh.user.uid !== sessionStorage.originalUid, "Account remains");
+  await fresh.user.delete();
   sessionStorage.clear();
   return "PASS";
 }

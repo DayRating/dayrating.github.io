@@ -12,11 +12,14 @@ function notice(text = "", error = false) {
 }
 function accountError(error) {
   const message = {
-    "auth/invalid-credential": "Check your email and password.",
-    "auth/email-already-in-use": "This email already has an account. Try signing in.",
-    "auth/weak-password": "Choose a stronger password of at least six characters.",
     "auth/network-request-failed": "Connect to the internet and try again.",
     "auth/too-many-requests": "Too many attempts. Please try again later.",
+    "auth/popup-blocked": "Allow pop-ups for this site and try again in your browser.",
+    "auth/popup-closed-by-user": "Google sign-in canceled. Try again when ready.",
+    "auth/unauthorized-domain": "Add this hostname in Firebase Authentication → Settings → Authorized domains.",
+    "auth/operation-not-allowed": "Enable this sign-in provider in Firebase Authentication.",
+    "auth/account-exists-with-different-credential": "This address is already connected to another sign-in method. Choose a different Google account.",
+    "auth/user-mismatch": "Choose the Google account shown in Settings.",
     "permission-denied": "Access denied. Check your email verification and database rules.",
     "resource-exhausted": "Sync quota reached. Retry when the quota resets."
   }[error.code];
@@ -34,22 +37,24 @@ function bindAction(id, action) {
   };
 }
 let busy = false;
+function googleProvider() {
+  const provider = new firebase.auth.GoogleAuthProvider();
+  provider.setCustomParameters({ prompt: "select_account" });
+  return provider;
+}
+function usesGoogle(user) {
+  return user.providerData.some(provider => provider.providerId === "google.com");
+}
 function openAuth(mode) {
   const form = $("account-form");
   form.dataset.mode = mode;
-  const erase = mode === "erase", reset = mode === "reset";
-  $("account-title").textContent = { create: "Create account", login: "Sign in", reset: "Reset password", erase: "Delete account" }[mode];
-  $("account-help").textContent = erase ? "Enter your password to permanently delete your cloud journal and account. Local guest entries will remain."
-    : reset ? "We'll send a reset link if the account exists."
-    : "Verify your email to sync your journal. Only trust a private device. On shared devices, stay online and sign out before leaving.";
-  $("email").readOnly = erase;
-  if (erase) $("email").value = auth.currentUser.email;
-  $("password").value = "";
-  $("password").autocomplete = mode === "create" ? "new-password" : "current-password";
-  $("password-label").hidden = $("password").disabled = reset;
-  $("trust-label").hidden = erase || reset;
-  $("forgot").hidden = mode !== "login";
-  $("submit-auth").textContent = reset ? "Send reset link" : $("account-title").textContent;
+  const erase = mode === "erase";
+  $("account-title").textContent = erase ? "Delete account" : "Continue with Google";
+  $("account-help").textContent = erase
+    ? "Confirm with Google to permanently delete the cloud journal for " + auth.currentUser.email + ". Guest entries will remain."
+    : "Choose your Google account to sign in or create a journal. Only trust a private device.";
+  $("trust-label").hidden = erase;
+  $("submit-auth").textContent = $("account-title").textContent;
   feedback("auth-message");
   if (!$("account-dialog").open) $("account-dialog").showModal();
 }
@@ -62,66 +67,45 @@ function bindAccounts() {
     $("invitation").hidden = true;
     localStorage.setItem(inviteKey, "yes");
   };
-  $("forgot").onclick = () => openAuth("reset");
   $("cancel-auth").onclick = () => dialog.close();
   dialog.oncancel = event => { if (busy) event.preventDefault(); };
-  dialog.onclose = () => { $("password").value = ""; };
   $("account-form").onsubmit = async event => {
     event.preventDefault();
     if (busy) return;
     const mode = event.target.dataset.mode;
-    const email = $("email").value.trim(), password = $("password").value;
     busy = true;
-    $("submit-auth").disabled = $("cancel-auth").disabled = $("forgot").disabled = true;
+    $("submit-auth").disabled = $("cancel-auth").disabled = true;
     feedback("auth-message");
     try {
-      if (mode === "reset") {
-        await auth.sendPasswordResetEmail(email);
-        openAuth("login");
-        feedback("auth-message", "Check your email for a reset link.");
-      } else if (mode === "erase") {
-        if (confirm("Permanently delete this account and all its cloud entries? This cannot be undone.")) await logout(password);
+      if (mode === "erase") {
+        if (confirm("Permanently delete this account and all its cloud entries? This cannot be undone.")) await logout(true);
       } else {
         trusted = $("trust").checked;
         await auth.setPersistence(trusted ? "local" : "none");
-        const result = mode === "create" ? await auth.createUserWithEmailAndPassword(email, password)
-          : await auth.signInWithEmailAndPassword(email, password);
+        const result = await auth.signInWithPopup(googleProvider());
         dialog.close();
         showTab("settings");
         await enterAccount(result.user, true);
-        if (mode === "create") await sendVerification();
       }
     } catch (error) {
       feedback(dialog.open ? "auth-message" : "account-message", accountError(error), true);
     } finally {
       busy = false;
-      $("submit-auth").disabled = $("cancel-auth").disabled = $("forgot").disabled = false;
+      $("submit-auth").disabled = $("cancel-auth").disabled = false;
     }
   };
-  bindAction("resend", sendVerification);
-  bindAction("verified", async () => {
-    const user = auth.currentUser;
-    await user.reload();
-    if (!user.emailVerified) throw new Error("Open the link in your email first.");
-    await user.getIdToken(true);
-    await enterAccount(user, true);
-  });
   bindAction("logout", () => logout());
   bindAction("transfer", transferLocal);
-}
-async function sendVerification() {
-  await auth.currentUser.sendEmailVerification();
-  feedback("account-message", "Verification email sent. Check your inbox and spam folder.");
 }
 async function enterAccount(user, offer) {
   $("invitation").hidden = $("guest-actions").hidden = true;
   $("user-actions").hidden = false;
   $("identity").textContent = user.email;
-  $("verify-actions").hidden = user.emailVerified;
   feedback("account-message");
-  if (!user.emailVerified) {
-    $("account-details").textContent = "Verify your email to enable sync. Until then, you're using the local journal.";
-    notice("Using local entries · Verify email in Settings to enable sync.");
+  $("user-actions").querySelector("[data-account=erase]").hidden = !usesGoogle(user);
+  if (!usesGoogle(user) || !user.emailVerified) {
+    $("account-details").textContent = "Sign out and continue with a verified Google account to sync.";
+    notice("Local journal only. Switch accounts in Settings.");
     await refresh(true);
     setReady(true);
     return;
@@ -133,7 +117,7 @@ async function enterAccount(user, offer) {
   displayJournal([], true);
   $("chart").replaceChildren();
   $("chart-selected").hidden = true;
-  $("account-details").textContent = "Email verified · " + (trusted ? "Trusted device" : "Online session only");
+  $("account-details").textContent = "Google · " + (trusted ? "Trusted device" : "Online session only");
   $("storage-description").textContent = "Entries sync to your account. Sync also copies deletions. Export a CSV if you want an independent backup.";
   $("cloud-actions").hidden = false;
   notice("Opening your cloud journal…");
