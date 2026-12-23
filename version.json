@@ -1,9 +1,9 @@
 {
-  "version": "1.2.0",
+  "version": "1.2.1",
   "sha256": {
-    "index.html": "6caad2191d18969d6d5f9285a99bfc87eac895148e636187112cae8aa57717bb",
-    "style.css": "519f39025f192cf68604093faaeff0725c1c6d979f74a6e577e539a5ff8614a3",
-    "app.js": "15244158dbe803cf2a8dffee2dd828034a6ce679eb196c9eed91ed3450145d13",
+    "index.html": "277eb90fd31bf5e8ff2eeedcf4c9b95a37ce2a06560fcd9a5fc0d518d05cbf5b",
+    "style.css": "cd016729d38c82932d5f517709a41a4b09b0091105dc6ec0dae1f2bcc958444f",
+    "app.js": "b600965d97cfce282b2ab0b8a72dfa4c8909b49fa0ca3cde42e6fe79623d8807",
     "updates.js": "8d27600c7d3a089691682435cc6b1c48015882d28a41fd879ea8ad03a1c5d598",
     "manifest.json": "36e63176001f3d803914e005695e763aa818f9811420ede2f42e288734d30f9f",
     "icon-180.png": "4d4af5ea0f19806f4ae781dd34cba6431eac5e5e8fa7a185d291528fc59e0189",

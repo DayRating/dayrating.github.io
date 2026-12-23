@@ -73,6 +73,14 @@ function feedback(id, message = "", error = false) {
   $(id).textContent = message;
   $(id).classList.toggle("error", error);
 }
+let confirmationTimer;
+function showConfirmation(updated) {
+  const toast = $("entry-toast");
+  clearTimeout(confirmationTimer);
+  $("entry-confirmation").textContent = updated ? "Entry updated" : "Entry saved";
+  toast.classList.add("visible");
+  confirmationTimer = setTimeout(() => toast.classList.remove("visible"), 3000);
+}
 function sliderValue(input, output) {
   $(output).value = formatRating($(input).value);
   $(input).setAttribute("aria-valuetext", formatRating($(input).value) + " out of " + ratingScale);
@@ -150,6 +158,7 @@ $("today-form").addEventListener("submit", async event => {
     return;
   }
   $("today-save").disabled = true;
+  const updated = entries.some(entry => entry.date === displayedToday);
   try {
     await writeEntries([{
       date: displayedToday,
@@ -157,7 +166,8 @@ $("today-form").addEventListener("submit", async event => {
       notes: $("today-notes").value
     }]);
     await refresh(true);
-    feedback("today-message", "Entry saved.");
+    feedback("today-message");
+    showConfirmation(updated);
   } catch (error) {
     feedback("today-message", "Unable to save. " + error.message, true);
   } finally {
@@ -349,11 +359,13 @@ $("editor-form").addEventListener("submit", async event => {
     return feedback("editor-message", "An entry already exists for this date. Edit it from History instead.", true);
   }
   $("editor-save").disabled = true;
+  const updated = editingDate !== null;
   try {
     const oldDate = editingDate !== date ? editingDate : null;
     await writeEntries([{ date, rating: Number($("editor-rating").value), notes: $("editor-notes").value }], oldDate);
     await refresh(date === dateKey() || oldDate === dateKey());
     $("editor").close();
+    showConfirmation(updated);
   } catch (error) {
     feedback("editor-message", "Unable to save. " + error.message, true);
   } finally {

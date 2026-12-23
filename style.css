@@ -17,6 +17,17 @@
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 body { margin: 0; background: var(--bg); color: var(--text); }
+#entry-toast {
+  position: fixed; z-index: 4; left: 50%; transform: translateX(-50%);
+  bottom: calc(82px + env(safe-area-inset-bottom));
+  padding: 12px 20px; border-radius: 24px; white-space: nowrap;
+  background: var(--text); color: var(--card); font-weight: 600;
+  box-shadow: 0 4px 16px #0002; pointer-events: none; opacity: 0;
+}
+#entry-toast.visible { opacity: 1; }
+@media (prefers-reduced-motion: no-preference) {
+  #entry-toast { transition: opacity 160ms ease; }
+}
 button, input, textarea { font: inherit; }
 button { cursor: pointer; }
 button:disabled { opacity: .5; cursor: not-allowed; }
