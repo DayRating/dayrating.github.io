@@ -1,11 +1,17 @@
 {
-  "version": "1.2.2",
+  "version": "1.3.0",
   "sha256": {
-    "index.html": "fd1b5d0d5e67c0813598d13b61f958a59b56a6d02c45b843207ad3051475424c",
-    "style.css": "563ec90ae9571f6ad1a65a0b9b5bd9db60743cd0f9a842887e2bb3dbe304f20a",
-    "app.js": "24483891a21401518556a542ea6ade55f1635a98264d3a1a61f5bb6df6e57f7f",
+    "index.html": "9788fa872d674bad2b218f687f79056dddff60a4a18fd029bb88c2e557fba562",
+    "style.css": "c916d6f07e1ee9fd18f7158c1e062776724506ec21737b9526cc7733600a3084",
+    "app.js": "34e2c42c4a1eda83d819b68167babab32a0f1d311f83652d8acbcec5f7687522",
     "updates.js": "8d27600c7d3a089691682435cc6b1c48015882d28a41fd879ea8ad03a1c5d598",
     "manifest.json": "36e63176001f3d803914e005695e763aa818f9811420ede2f42e288734d30f9f",
+    "accounts.js": "1a5b75d5e3bf6e5dc9ebc1717f8be5ecba5beab3aed5d3260ff4d7b0b4bf8f08",
+    "cloud.js": "c01fb632bc3880100c851f7e074cf35c0b0c22c08807313f3a8cb51a67971f0b",
+    "firebase-config.js": "3106a9a8fa0b559979b57ee851fad057c9fc0a5236cd4f5fac190e30c1bd410a",
+    "firebase-app-compat.js": "069b454faa4ef44707d07fc31d78858ef676fada3873a4af832270e010cc9caa",
+    "firebase-auth-compat.js": "03775b3221e913c8720bfc2f39fea10d36998fb075ada216240add8e35a5198f",
+    "firebase-firestore-compat.js": "965f5b8c0f41c6e3245c00f8b83a73080db96705cff69685034e0695e75b04d3",
     "icon-180.png": "4d4af5ea0f19806f4ae781dd34cba6431eac5e5e8fa7a185d291528fc59e0189",
     "icon-192.png": "d11d27572d4d24a6ed8e45344fd81b04727ab0bd1bbc6d2436019ee22db851b1",
     "icon-512.png": "852322dee61fadf8ede2a89f02aa0bbc033555474ac9d531a1322235e832c0e2"

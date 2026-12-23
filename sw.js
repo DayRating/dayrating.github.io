@@ -1,9 +1,11 @@
 // Generated release version: use release.py before every public deployment.
-const VERSION = "1.2.2";
+const VERSION = "1.3.0";
 const SCOPE = self.registration.scope;
 const CACHE_PREFIX = "day-rating-release:" + SCOPE + ":";
 const CACHE = CACHE_PREFIX + VERSION;
 const FILES = ["index.html", "style.css", "app.js", "updates.js", "manifest.json",
+  "accounts.js", "cloud.js", "firebase-config.js", "firebase-app-compat.js",
+  "firebase-auth-compat.js", "firebase-firestore-compat.js",
   "icon-180.png", "icon-192.png", "icon-512.png"];
 const VERSIONED = new Set(["style.css", "app.js", "updates.js"]);
 const urlFor = (name, versioned = false) => {
