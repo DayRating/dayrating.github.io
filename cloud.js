@@ -65,7 +65,7 @@ class CloudJournal {
       $("sync-status").textContent = status;
       notice(status === "Synced" ? "" : status);
     }
-    if (this.online && !this.pending) {
+    if (this.online && !this.pending && !this.failed) {
       if (this.persistent) localStorage.setItem("journal-ready-" + this.uid, "1");
       $("last-sync").textContent = "Last synced " + new Date().toLocaleString();
       if (wasPending && !this.failed) toastMessage("All changes synced");
@@ -87,8 +87,10 @@ class CloudJournal {
     const local = (await loadLocal()).filter(row => !row.deletedAt);
     if (this.closed || !local.length) return;
     $("transfer").hidden = false;
-    if (this.offer && !busy) $("transfer").click();
-    else if (this.offer) setTimeout(() => { if (!this.closed) $("transfer").click(); }, 100);
+    if (this.offer) {
+      while (busy && !this.closed) await new Promise(resolve => setTimeout(resolve, 100));
+      if (!this.closed) $("transfer").click();
+    }
   }
   async load() {
     return cloudRows(await this.collection.get({ source: "cache" }));
@@ -171,9 +173,10 @@ async function logout(password) {
   const user = auth.currentUser;
   if (password) {
     await user.reauthenticateWithCredential(firebase.auth.EmailAuthProvider.credential(user.email, password));
+    if (!cloud && user.emailVerified) throw new Error("Reload and retry deletion after signing in.");
   }
   if (cloud && !cloud.terminated) {
-    if (!navigator.onLine) throw new Error("Reconnect to check pending writes before signing out.");
+    if (cloud.persistent && !navigator.onLine) throw new Error("Reconnect to check pending writes before signing out.");
     setReady(false);
     cloud.closed = true;
     cloud.stop?.();

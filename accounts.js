@@ -161,6 +161,11 @@ async function startAccounts() {
       } else {
         firebase.initializeApp(window.dayRatingConfig);
         auth = firebase.auth();
+        if (window.dayRatingConfig.projectId === "demo-day-rating" &&
+            ["localhost", "127.0.0.1"].includes(location.hostname)) {
+          auth.useEmulator("http://127.0.0.1:9099", { disableWarnings: true });
+          firebase.firestore().useEmulator("127.0.0.1", 8080);
+        }
         bindAccounts();
         const user = await new Promise((resolve, reject) => {
           auth.onAuthStateChanged(value => {
