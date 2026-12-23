@@ -1,0 +1,5 @@
+*.js text eol=lf
+*.css text eol=lf
+*.html text eol=lf
+manifest.json text eol=lf
+firebase-*-compat.js -text linguist-vendored
