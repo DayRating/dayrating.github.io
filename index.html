@@ -5,13 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#f4f6fa">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="app-version" content="1.2.1">
+  <meta name="app-version" content="1.2.2">
   <title>Day Rating</title>
   <link rel="manifest" href="manifest.json">
   <link rel="apple-touch-icon" href="icon-180.png">
-  <link rel="stylesheet" href="style.css?v=1.2.1">
-  <script src="app.js?v=1.2.1" defer></script>
-  <script src="updates.js?v=1.2.1" defer></script>
+  <link rel="stylesheet" href="style.css?v=1.2.2">
+  <script src="app.js?v=1.2.2" defer></script>
+  <script src="updates.js?v=1.2.2" defer></script>
 </head>
 <body>
   <header class="app-header">
@@ -52,9 +52,14 @@
           <button data-period="30" aria-pressed="false">1M</button>
           <button data-period="90" aria-pressed="false">3M</button>
           <button data-period="365" aria-pressed="false">1Y</button>
+          <button data-period="custom" aria-pressed="false" aria-controls="custom-range">Custom</button>
+        </div>
+        <div id="custom-range" hidden>
+          <label>Start date<input id="range-start" type="date" min="1900-01-01" required></label>
+          <label>End date<input id="range-end" type="date" min="1900-01-01" required></label>
         </div>
         <div id="chart" class="chart" aria-label="Daily rating trend"></div>
-        <p id="chart-summary" class="muted chart-summary"></p>
+        <p id="chart-summary" class="muted chart-summary" role="status"></p>
         <div id="chart-selected" class="chart-selected" hidden>
           <div><strong id="selected-rating"></strong><span id="selected-date"></span></div>
           <button id="edit-selected" class="secondary">Edit entry</button>
@@ -92,7 +97,7 @@
       <div class="card settings-card" id="app-updates-card">
         <h2>App updates</h2>
         <div class="setting-row">
-          <strong>Installed version</strong><span class="muted" id="app-version">1.2.1</span>
+          <strong>Installed version</strong><span class="muted" id="app-version">1.2.2</span>
         </div>
         <div class="setting-row">
           <div><strong>Check for updates</strong><p>Get the latest published release without deleting your journal.</p></div>

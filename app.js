@@ -230,13 +230,29 @@ function svgElement(tag, attrs, content) {
   return node;
 }
 function renderChart() {
-  const end = dateKey();
-  const start = startOfPeriod(period);
-  const points = entries.filter(e => e.date >= start && e.date <= end).sort((a, b) => a.date.localeCompare(b.date));
-  $("chart-dates").textContent = formatDate(start, true) + " – " + formatDate(end, true);
-  $("chart-summary").textContent = points.length ? "Average " + average(points) + " / " + ratingScale + " · " + points.length + (points.length === 1 ? " day logged" : " days logged") : "";
+  const custom = period === "custom";
+  const today = dateKey();
+  $("range-start").max = $("range-end").max = today;
+  const end = custom ? $("range-end").value : today;
+  const start = custom ? $("range-start").value : startOfPeriod(period);
   const chart = $("chart");
   chart.replaceChildren();
+  if (custom && (!validDate(start) || !validDate(end) || start > end)) {
+    $("chart-dates").textContent = "";
+    $("chart-selected").hidden = true;
+    $("chart-summary").textContent = "";
+    const message = !start || !end ? "Choose a start and end date."
+      : !validDate(start) || !validDate(end) ? "Choose dates between Jan 1, 1900 and today."
+      : "Start date must be on or before end date.";
+    const error = element("p", "empty", message);
+    error.setAttribute("role", "alert");
+    chart.append(error);
+    return;
+  }
+  const span = dayNumber(end) - dayNumber(start);
+  const points = entries.filter(e => e.date >= start && e.date <= end).sort((a, b) => a.date.localeCompare(b.date));
+  $("chart-dates").textContent = custom ? "" : formatDate(start, true) + " – " + formatDate(end, true);
+  $("chart-summary").textContent = points.length ? "Average " + average(points) + " / " + ratingScale + " · " + points.length + (points.length === 1 ? " day logged" : " days logged") : "";
   if (!points.length) {
     $("chart-selected").hidden = true;
     chart.append(element("p", "empty", "No ratings in this period."));
@@ -246,7 +262,7 @@ function renderChart() {
   const width = Math.max(270, Math.round(chart.clientWidth));
   const height = width > 480 ? 255 : 215;
   const left = ratingScale === 10 ? 40 : 32, right = 14, top = 15, bottom = height - 28;
-  const X = date => left + (dayNumber(date) - dayNumber(start)) / (period - 1) * (width - left - right);
+  const X = date => left + (span ? (dayNumber(date) - dayNumber(start)) / span : 0.5) * (width - left - right);
   const Y = rating => bottom - rating / 100 * (bottom - top);
   const svg = svgElement("svg", { viewBox: "0 0 " + width + " " + height, role: "group", "aria-label": "Rating chart. Tap a point or use keyboard to select an entry." });
   [0, 25, 50, 75, 100].forEach(value => {
@@ -254,15 +270,15 @@ function renderChart() {
     svg.append(svgElement("text", { x: left - 8, y: Y(value) + 4, "text-anchor": "end", class: "axis-label" }, formatRating(value)));
   });
   // Keep labels sparse and position them according to calendar dates.
-  const tickCount = width < 340 ? 3 : 4;
+  const tickCount = Math.min(span + 1, width < 340 || span > 365 ? 3 : 4);
   for (let i = 0; i < tickCount; i++) {
     const tickDate = dateFromKey(start);
-    tickDate.setDate(tickDate.getDate() + Math.round((period - 1) * i / (tickCount - 1)));
+    if (span) tickDate.setDate(tickDate.getDate() + Math.round(span * i / (tickCount - 1)));
     const key = dateKey(tickDate);
     svg.append(svgElement("text", {
       x: X(key), y: height - 6, class: "axis-label",
-      "text-anchor": i === 0 ? "start" : i === tickCount - 1 ? "end" : "middle"
-    }, formatDate(key, true)));
+      "text-anchor": !span ? "middle" : i === 0 ? "start" : i === tickCount - 1 ? "end" : "middle"
+    }, span > 365 ? tickDate.toLocaleDateString(undefined, { month: "short", year: "2-digit" }) : formatDate(key, true)));
   }
   if (points.length > 1) svg.append(svgElement("polyline", {
     points: points.map(e => X(e.date) + "," + Y(e.rating)).join(" "), class: "trend-line"
@@ -316,7 +332,13 @@ function showSelection(entry) {
 }
 
 document.querySelectorAll("[data-period]").forEach(button => button.addEventListener("click", () => {
-  period = Number(button.dataset.period);
+  const custom = button.dataset.period === "custom";
+  if (custom && period !== "custom" && !$("range-start").value && !$("range-end").value) {
+    $("range-start").value = startOfPeriod(period);
+    $("range-end").value = dateKey();
+  }
+  period = custom ? "custom" : Number(button.dataset.period);
+  $("custom-range").hidden = !custom;
   selectedDate = null;
   document.querySelectorAll("[data-period]").forEach(other => {
     const active = other === button;
@@ -325,6 +347,10 @@ document.querySelectorAll("[data-period]").forEach(button => button.addEventList
   });
   renderChart();
 }));
+$("custom-range").addEventListener("input", () => {
+  selectedDate = null;
+  renderChart();
+});
 $("edit-selected").addEventListener("click", () => {
   const entry = entries.find(e => e.date === selectedDate);
   if (entry) openEditor(entry);
