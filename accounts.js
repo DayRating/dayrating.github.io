@@ -45,6 +45,24 @@ function googleProvider() {
 function usesGoogle(user) {
   return user.providerData.some(provider => provider.providerId === "google.com");
 }
+// Complete storage changes before the final tap so Safari can open the popup
+// while the browser still considers the action user-initiated.
+let preparation = 0;
+async function prepareSignIn() {
+  const attempt = ++preparation;
+  const remember = $("trust").checked;
+  $("submit-auth").disabled = true;
+  feedback("auth-message", "Preparing sign-in…");
+  try {
+    await auth.setPersistence(remember ? "local" : "none");
+    if (attempt !== preparation) return;
+    trusted = remember;
+    $("submit-auth").disabled = false;
+    feedback("auth-message");
+  } catch (error) {
+    if (attempt === preparation) feedback("auth-message", accountError(error), true);
+  }
+}
 function openAuth(mode) {
   const form = $("account-form");
   form.dataset.mode = mode;
@@ -55,8 +73,10 @@ function openAuth(mode) {
     : "Choose your Google account to sign in or create a journal. Only trust a private device.";
   $("trust-label").hidden = erase;
   $("submit-auth").textContent = $("account-title").textContent;
+  $("submit-auth").disabled = false;
   feedback("auth-message");
   if (!$("account-dialog").open) $("account-dialog").showModal();
+  if (!erase) prepareSignIn();
 }
 function bindAccounts() {
   const dialog = $("account-dialog");
@@ -67,22 +87,41 @@ function bindAccounts() {
     $("invitation").hidden = true;
     localStorage.setItem(inviteKey, "yes");
   };
-  $("cancel-auth").onclick = () => dialog.close();
-  dialog.oncancel = event => { if (busy) event.preventDefault(); };
+  $("trust").onchange = prepareSignIn;
+  function cancelSignIn() {
+    if ($("cancel-auth").disabled) return;
+    if (!busy) {
+      preparation++;
+      dialog.close();
+    } else if (confirm("Stop waiting for Google and reload Day Rating? Unsaved edits will be lost.")) {
+      // Firebase has no public cancel method. End the pending popup operation
+      // before another session can start or a late response can switch journals.
+      location.reload();
+    }
+  }
+  $("cancel-auth").onclick = cancelSignIn;
+  dialog.oncancel = event => { event.preventDefault(); cancelSignIn(); };
+  $("restart-signin").onclick = cancelSignIn;
   $("account-form").onsubmit = async event => {
     event.preventDefault();
-    if (busy) return;
+    if (busy || $("submit-auth").disabled) return;
     const mode = event.target.dataset.mode;
     busy = true;
-    $("submit-auth").disabled = $("cancel-auth").disabled = true;
+    $("submit-auth").disabled = $("trust").disabled = true;
+    $("cancel-auth").disabled = mode === "erase";
+    let helpTimer;
     feedback("auth-message");
     try {
       if (mode === "erase") {
         if (confirm("Permanently delete this account and all its cloud entries? This cannot be undone.")) await logout(true);
       } else {
-        trusted = $("trust").checked;
-        await auth.setPersistence(trusted ? "local" : "none");
+        feedback("auth-message", "Waiting for Google…");
+        helpTimer = setTimeout(() => {
+          feedback("auth-message", "If Google didn’t open, restart sign-in. If this keeps happening, try opening Day Rating in Safari. Local entries may be separate there.");
+          $("restart-signin").hidden = false;
+        }, 8000);
         const result = await auth.signInWithPopup(googleProvider());
+        clearTimeout(helpTimer);
         dialog.close();
         showTab("settings");
         await enterAccount(result.user, true);
@@ -90,8 +129,10 @@ function bindAccounts() {
     } catch (error) {
       feedback(dialog.open ? "auth-message" : "account-message", accountError(error), true);
     } finally {
+      clearTimeout(helpTimer);
+      $("restart-signin").hidden = true;
       busy = false;
-      $("submit-auth").disabled = $("cancel-auth").disabled = false;
+      $("submit-auth").disabled = $("cancel-auth").disabled = $("trust").disabled = false;
     }
   };
   bindAction("logout", () => logout());

@@ -29,9 +29,10 @@ async function runAccountChecks() {
     return auth.signInWithCredential(credential());
   };
   const row = { date: "2024-03-02", rating: 85, notes: "sample" };
-  function submit(mode) {
+  async function submit(mode) {
     document.querySelector("#settings [data-account=" + mode + "]").click();
-    $("trust").checked = !sessionStorage.stage;
+    if (mode === "google" && !sessionStorage.stage) $("trust").click();
+    await wait(() => !$("submit-auth").disabled, "sign-in preparation");
     $("submit-auth").click();
   }
   showTab("settings");
@@ -40,7 +41,7 @@ async function runAccountChecks() {
     await writeLocal([row]);
     await refresh(true);
     window.confirm = () => false;
-    submit("google");
+    await submit("google");
     await wait(() => !busy && auth.currentUser, "Google registration");
     const path = "users/" + auth.currentUser.uid + "/entries/" + row.date;
     // A second client can check rules without starting the primary persistent store.
@@ -85,7 +86,7 @@ async function runAccountChecks() {
   }
   if (sessionStorage.stage === "logout") {
     check(!auth.currentUser && !entries.length, "Guest isolation failed");
-    submit("google");
+    await submit("google");
     await wait(() => cloud?.online && entries.length === 1 && !busy, "login");
     check(!trusted, "Shared device persisted session");
     window.confirm = () => true;
@@ -96,7 +97,7 @@ async function runAccountChecks() {
       return user.reauthenticateWithCredential(credential());
     };
     sessionStorage.originalUid = user.uid;
-    submit("erase");
+    await submit("erase");
     return;
   }
   check(!auth.currentUser, "Still signed in after account deletion");

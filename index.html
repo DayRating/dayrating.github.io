@@ -5,19 +5,19 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#f4f6fa">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="app-version" content="2.0.0">
+  <meta name="app-version" content="2.0.1">
   <title>Day Rating</title>
   <link rel="manifest" href="manifest.json">
   <link rel="apple-touch-icon" href="icon-180.png">
-  <link rel="stylesheet" href="style.css?v=2.0.0">
+  <link rel="stylesheet" href="style.css?v=2.0.1">
   <script src="firebase-app-compat.js" defer></script>
   <script src="firebase-auth-compat.js" defer></script>
   <script src="firebase-firestore-compat.js" defer></script>
   <script src="firebase-config.js" defer></script>
   <script src="accounts.js" defer></script>
   <script src="cloud.js" defer></script>
-  <script src="app.js?v=2.0.0" defer></script>
-  <script src="updates.js?v=2.0.0" defer></script>
+  <script src="app.js?v=2.0.1" defer></script>
+  <script src="updates.js?v=2.0.1" defer></script>
 </head>
 <body>
   <header class="app-header">
@@ -135,7 +135,7 @@
       <div class="card settings-card" id="app-updates-card">
         <h2>App updates</h2>
         <div class="setting-row">
-          <strong>Installed version</strong><span class="muted" id="app-version">2.0.0</span>
+          <strong>Installed version</strong><span class="muted" id="app-version">2.0.1</span>
         </div>
         <div class="setting-row">
           <div><strong>Check for updates</strong><p>Get the latest published release without deleting your journal.</p></div>
@@ -164,6 +164,7 @@
       <label id="trust-label"><input type="checkbox" id="trust"> Trusted device — stay signed in and keep an offline copy of this journal here.</label>
       <p id="auth-message" class="feedback" role="status"></p>
       <button id="submit-auth" class="primary">Continue</button>
+      <button id="restart-signin" class="secondary" type="button" hidden>Restart sign-in</button>
     </form>
   </dialog>
   <dialog id="editor" class="editor">
