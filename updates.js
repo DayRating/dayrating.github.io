@@ -100,6 +100,7 @@
 
   $("view-update").addEventListener("click", () => {
     document.querySelector('[data-tab="settings"]').click();
+    $("app-updates-card").querySelector("details").open = true;
     $("app-updates-card").scrollIntoView({ behavior: "smooth", block: "center" });
   });
   checkButton.addEventListener("click", () => checkUpdates(true));

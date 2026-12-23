@@ -6,6 +6,12 @@ function cloudRows(snapshot) {
     return { date: doc.id, rating: data.rating, notes: data.notes, deletedAt: data.deletedAt?.toMillis() || null };
   }).reverse();
 }
+function archiveRows(snapshot) {
+  return snapshot.docs.map(doc => {
+    const data = doc.data({ serverTimestamps: "estimate" });
+    return { ...data, archiveId: doc.id, deletedAt: data.deletedAt.toMillis() };
+  });
+}
 function cloudData(row) {
   const now = firebase.firestore.FieldValue.serverTimestamp();
   return { rating: row.rating, notes: row.notes || "", deletedAt: row.deletedAt ? now : null, updatedAt: now };
@@ -15,31 +21,46 @@ function sameEntry(a, b) {
 }
 
 function renderSync() {
-  const waiting = cloud && (cloud.pending || cloud.queued);
   const connected = cloud?.online && navigator.onLine;
+  const pending = cloud && Math.max(cloud.pendingCount || 0, cloud.queued, Number(cloud.pending));
   const state = !cloud ? "guest" : cloud.failed ? "failed"
     : !cloud.ready && navigator.onLine ? "connecting"
-    : waiting && !connected ? "waiting" : cloud.transferring && connected ? "syncing"
-    : cloud.writing || waiting ? "syncing" : !connected ? "offline" : "synced";
+    : !connected ? (pending || cloud.writing ? "waiting" : "offline")
+    : cloud.transferring || cloud.writing || pending ? "syncing" : "synced";
+  const canSignIn = !cloud && !$("guest-actions").hidden;
   const states = {
-    guest: ["On this device", "You’re using the guest journal. Sign in to copy entries to an account."],
-    connecting: ["Connecting", "Opening your account journal. You may need a connection for the first sync."],
-    failed: ["⚠ Sync failed", cloud?.failed + " Check your connection and review the entry before trying again."],
-    waiting: ["◷ Waiting to sync", cloud?.persistent
-      ? "Your edits are on this device. Keep Day Rating open or reopen it when connected."
-      : "Keep this window open and reconnect to finish saving."],
-    syncing: ["↻ Syncing", "Waiting for the server to confirm changes. Keep Day Rating open."],
-    offline: ["☁ Offline", cloud?.persistent && cloud.ready
-      ? "You can edit this journal offline. No changes are waiting to sync."
-      : "Connect to the internet to load and edit your account journal."],
-    synced: ["✓ Synced", "The server has confirmed your account journal. Guest entries are separate."]
+    guest: ["Guest · Device only", "Your guest entries are saved only on this device." +
+      (canSignIn ? " Sign in to access them across devices." : "")],
+    connecting: ["Connecting…", "Waiting for the server to confirm your journal."],
+    failed: ["⚠ Sync failed", (connected ? "Online" : "Disconnected") + " · " + cloud?.failed],
+    waiting: ["Offline · " + (pending || 1) + " pending", cloud?.persistent
+      ? "Your changes are saved on this device. They’ll sync when you reconnect with the app open." : "Keep this window open and reconnect to finish saving."],
+    syncing: ["↻ Online · Syncing", "Keep Day Rating open until the server confirms your changes."],
+    offline: [cloud?.persistent && cloud.ready ? "Offline · Saved locally" : "Offline · Reconnect",
+      cloud?.persistent && cloud.ready ? "You can edit offline." : "Reconnect to load and edit your journal."],
+    synced: ["✓ Online · Synced", "Your entries are saved to your Google account."]
   };
   const [label, detail] = states[state];
-  $("sync-chip").dataset.state = state;
-  $("sync-chip").textContent = $("sync-label").textContent = label;
+  for (const id of ["sync-chip", "sync-label", "sync-status"]) {
+    $(id).dataset.state = state;
+    $(id).textContent = label;
+  }
+  $("sync-label").textContent = {
+    guest: "Guest mode", synced: "✓ All entries synced", waiting: "Offline",
+    offline: "Offline", connecting: "Connecting…", syncing: "Syncing…", failed: "Sync failed"
+  }[state];
   $("sync-detail").textContent = detail;
-  $("sync-status").textContent = state === "failed" ? label + " · " + detail : label;
-  $("waiting-count").textContent = waiting || cloud?.writing ? "Pending" : cloud?.ready && !cloud.failed ? "0" : "Unknown";
+  $("sync-google").hidden = !canSignIn;
+  $("sync-retry").hidden = state !== "failed";
+  $("sync-retry").disabled = !navigator.onLine || Boolean(cloud?.retrying || cloud?.writing);
+  $("sync-info").hidden = !cloud;
+  if (cloud) {
+    $("sync-pending-row").hidden = !pending && !cloud.writing;
+    $("sync-pending").textContent = pending || Number(Boolean(cloud.writing));
+    $("sync-time").textContent = $("last-sync").textContent.replace(/^Last synced /, "") || "Not yet this session";
+    $("sync-edit-row").hidden = state === "waiting";
+    $("sync-edit").textContent = cloud.persistent ? (cloud.ready ? "Enabled" : "After first sync") : "Unavailable";
+  }
   if (state === "synced" && cloud.announceSync) {
     cloud.announceSync = false;
     toastMessage("All changes synced");
@@ -53,6 +74,8 @@ class CloudJournal {
     this.store = firebase.firestore();
     this.profile = this.store.collection("users").doc(this.uid);
     this.collection = this.profile.collection("entries");
+    this.archive = this.profile.collection("deletedEntries");
+    this.archived = [];
     this.pending = false;
     this.online = false;
     this.ready = false;
@@ -60,15 +83,44 @@ class CloudJournal {
     this.queued = 0;
   }
   async start(offer) {
-    if (this.persistent) await this.store.enablePersistence();
-    this.started = true;
     this.offer = offer;
-    this.stop = this.collection.onSnapshot({ includeMetadataChanges: true },
-      snapshot => this.receive(snapshot), error => {
+    if (this.persistent && !this.started) await this.store.enablePersistence();
+    this.started = true;
+    const listen = (collection, key) => collection.onSnapshot({ includeMetadataChanges: true },
+      snapshot => {
+        this[key] = snapshot;
+        if (this.primary && this.historySnapshot) this.receive(this.primary);
+      }, error => {
         this.online = false;
+        this.ready = false;
         setReady(false);
         this.fail(error);
       });
+    const main = listen(this.collection, "primary");
+    const archive = listen(this.archive, "historySnapshot");
+    this.stop = () => { main(); archive(); };
+  }
+  async retrySync() {
+    if (this.retrying || this.closed || !this.failed || auth.currentUser?.uid !== this.uid) return;
+    this.retrying = true;
+    try {
+      if (this.retryWrite && this.ready) {
+        const retry = this.retryWrite;
+        this.failed = false;
+        await retry();
+      } else {
+        this.stop?.();
+        this.primary = this.historySnapshot = null;
+        this.failed = false;
+        renderSync();
+        await this.start(this.offer);
+      }
+    } catch (error) {
+      if (!this.failed) this.fail(error);
+    } finally {
+      this.retrying = false;
+      renderSync();
+    }
   }
   fail(error) {
     this.failed = accountError(error);
@@ -79,14 +131,17 @@ class CloudJournal {
   }
   receive(snapshot) {
     if (this.closed) return;
-    this.pending = snapshot.metadata.hasPendingWrites;
-    this.online = !snapshot.metadata.fromCache && navigator.onLine;
+    const snapshots = [snapshot, this.historySnapshot];
+    this.pending = snapshots.some(s => s.metadata.hasPendingWrites);
+    this.pendingCount = snapshots.reduce((sum, s) => sum + s.docs.filter(d => d.metadata.hasPendingWrites).length, 0);
+    this.online = snapshots.every(s => !s.metadata.fromCache) && navigator.onLine;
+    this.archived = archiveRows(this.historySnapshot);
     if (!this.ready && !this.online && (!this.persistent || snapshot.empty && !localStorage.getItem("journal-ready-" + this.uid))) {
       notice("Waiting for a connection to load your journal…");
       renderSync();
       return;
     }
-    const rows = cloudRows(snapshot);
+    const rows = cloudRows(snapshot).concat(this.archived);
     if (this.pending && !this.online && this.persistent) this.announceSync = true;
     const today = entries.find(row => row.date === dateKey());
     const draft = $("today-notes").value !== (today?.notes || "") ||
@@ -96,9 +151,8 @@ class CloudJournal {
       this.ready = true;
       setReady(true);
     }
-    $("account-count").textContent = entries.length;
     notice();
-    if (this.online && !this.pending && !this.failed) {
+    if (this.online && !this.pending && !this.failed && !this.queued) {
       if (this.persistent) localStorage.setItem("journal-ready-" + this.uid, "1");
       $("last-sync").textContent = "Last synced " + new Date().toLocaleString();
       if (!this.checked) {
@@ -111,30 +165,75 @@ class CloudJournal {
   async maintenance(rows) {
     for (const row of rows) {
       if (!row.deletedAt || Date.now() - row.deletedAt < retention) continue;
-      const ref = this.collection.doc(row.date);
+      const ref = row.archiveId ? this.archive.doc(row.archiveId) : this.collection.doc(row.date);
       await this.store.runTransaction(async tx => {
         const current = (await tx.get(ref)).data();
         if (current?.deletedAt && current.deletedAt.toMillis() === row.deletedAt) tx.delete(ref);
       });
     }
-    const guest = await guestEntries();
-    if (this.closed || !this.offer || !guest.length) return;
-    const account = new Map(rows.map(row => [row.date, row]));
-    if (guest.every(row => sameEntry(account.get(row.date), row))) return;
-    while (busy && !this.closed) await new Promise(resolve => setTimeout(resolve, 100));
-    if (!this.closed && this.online && !this.pending && !document.querySelector("dialog[open]")) $("transfer").click();
+    if (!this.offer || localStorage.getItem("keep-guest-" + this.uid) || !(await guestEntries()).length) return;
+    while (!this.closed && (busy || !this.online || this.pending || document.querySelector("dialog[open]"))) {
+      await new Promise(resolve => setTimeout(resolve, 250));
+    }
+    if (!this.closed && this.offer) {
+      this.offer = false;
+      $("transfer").click();
+    }
   }
   async load() {
-    return cloudRows(await this.collection.get({ source: "cache" }));
+    const [main, archive] = await Promise.all([this.collection, this.archive].map(c => c.get({ source: "cache" })));
+    return cloudRows(main).concat(archiveRows(archive));
+  }
+  async changeDeleted(row, permanent, expected) {
+    requireTransferConnection();
+    this.writing++;
+    renderSync();
+    try {
+      await this.store.runTransaction(async tx => {
+        const target = this.collection.doc(row.date);
+        const source = row.archiveId ? this.archive.doc(row.archiveId) : target;
+        const data = (await tx.get(source)).data();
+        const changed = new Error("This entry changed. Check Recently Deleted and try again.");
+        if (!retained(data) || data.deletedAt.toMillis() !== row.deletedAt || !equalContent(data, row)) throw changed;
+        if (permanent) {
+          tx.delete(source);
+          return;
+        }
+        if (row.archiveId) {
+          const current = (await tx.get(target)).data();
+          const active = current && !current.deletedAt;
+          if (active && (!expected || !equalContent(current, expected))) throw changed;
+          if (!active && expected) throw changed;
+          if (current && (!current.deletedAt || retained(current))) {
+            tx.set(this.archive.doc(), archivedData(row.date, current, "account"));
+          }
+          tx.delete(source);
+        }
+        tx.set(target, cloudData({ ...row, deletedAt: null }));
+      });
+    } finally { this.writing--; renderSync(); }
   }
   async write(records, deleteDate, bulk = false) {
     if (this.closed || !this.ready || auth.currentUser?.uid !== this.uid) throw new Error("Reopen your account first.");
     if ((!this.persistent || bulk) && (!navigator.onLine || !this.online)) throw new Error("Reconnect before saving or importing.");
     this.failed = false;
+    this.retryWrite = null;
+    const attempt = this.latestWrite = Symbol();
+    let offset = 0;
+    const rejectWrite = (error, start) => {
+      if (this.closed) return;
+      if (attempt !== this.latestWrite) {
+        toastMessage("An earlier change failed to sync. Review your journal.");
+        return;
+      }
+      // Retry only uncommitted batches from this session.
+      this.retryWrite = () => this.write(records.slice(start), start ? null : deleteDate, bulk);
+      this.fail(error);
+    };
     this.writing++;
     renderSync();
     try {
-      for (let offset = 0; offset < Math.max(1, records.length); offset += 200) {
+      for (; offset < Math.max(1, records.length); offset += 200) {
         const batch = this.store.batch();
         if (deleteDate && !offset) batch.delete(this.collection.doc(deleteDate));
         for (const row of records.slice(offset, offset + 200)) batch.set(this.collection.doc(row.date), cloudData(row));
@@ -148,14 +247,18 @@ class CloudJournal {
           result.then(() => true), new Promise(resolve => setTimeout(() => resolve(false), 1800))
         ])) continue;
         this.queued++;
-        result.catch(error => this.fail(error)).finally(() => {
+        const start = offset;
+        result.catch(error => rejectWrite(error, start)).finally(() => {
           this.queued--;
+          if (!this.queued && this.online && !this.pending && !this.failed) {
+            $("last-sync").textContent = "Last synced " + new Date().toLocaleString();
+          }
           renderSync();
         });
         await this.load();
       }
     } catch (error) {
-      this.fail(error);
+      rejectWrite(error, offset);
       throw error;
     } finally { this.writing--; renderSync(); }
   }
@@ -180,8 +283,8 @@ async function logout(deletion = false) {
     $("editor-form").reset();
     if (deletion) {
       await cloud.profile.set({ deleting: true });
-      while (true) {
-        const page = await cloud.collection.limit(200).get({ source: "server" });
+      for (const collection of [cloud.collection, cloud.archive]) while (true) {
+        const page = await collection.limit(200).get({ source: "server" });
         if (page.empty) break;
         const batch = cloud.store.batch();
         page.docs.forEach(doc => batch.delete(doc.ref));

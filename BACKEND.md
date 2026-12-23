@@ -16,7 +16,7 @@ python tests/preview.py
 
 Open [the local demo](http://127.0.0.1:8001/). The preview server substitutes demo configuration in memory. Select **Continue with Google** and use a simulated Google account. Use another browser profile for a second device. This demo stores emulated cloud data only until you stop the emulators. Clear site data for this test origin between sessions. Stop servers with Ctrl+C.
 
-To run automatic checks, leave the emulators running and use `python tests/preview.py --test`. Open the temporary address it prints in an empty browser profile. The test registers and deletes a synthetic user, verifies access rules, checks transfer consent, edits from a second client, disables Firestore networking, reloads to replay a queued edit, restores a deletion, signs out and signs back in with Google. Expect **PASS** at the top after several page reloads. The local preview disables the app service worker. Offline page launches require a separate installed-app test.
+To run automatic checks, leave the emulators running and use `python tests/preview.py --test`. Open the temporary address it prints in an empty browser profile. The test registers and deletes a synthetic user, verifies access rules, checks merge consent and conflict recovery, edits from a second client, disables Firestore networking, reloads to replay a queued edit, restores a deletion, signs out and signs back in with Google. Expect **PASS** at the top after several page reloads. The local preview disables the app service worker. Offline page launches require a separate installed-app test.
 
 ## Connect your own Firebase project
 
@@ -29,7 +29,8 @@ To run automatic checks, leave the emulators running and use `python tests/previ
 
 ## Behavior and limits
 
-- Accounts are optional. Only verified Google accounts can open the cloud journal in the app. After verification, transfer active guest entries explicitly or choose **Cancel** to decide later. Existing cloud dates can be replaced or skipped. Only matching, server-verified copies can be removed from the guest journal. A large transfer or CSV import may commit in several batches. Recheck after an interruption before retrying.
+- Deploy the new rules before publishing version 2.2.0. The app listens to both users/{uid}/entries and users/{uid}/deletedEntries. No migration is required. Refresh older installed clients before account erasure so they also clear archived versions.
+- Merging requires consent and a live connection. Transactions process 25 dates at a time. Guest conflicts use stable document IDs for retries. Each group is verified against the server before unchanged guest rows are removed locally. See README for conflict behavior.
 - Use one account tab per browser profile and origin. Only check **Trusted device** on a private device. That keeps credentials and Firestore data locally. Other sessions use memory and require connectivity to save. Before closing a shared browser, sign out. On a trusted device, reconnect and wait for pending edits first. Clearing site data can destroy unsynchronized edits.
 - The most recent write received for a date wins, including a delete or restore. Recently Deleted retains entries for up to 30 days. Expired rows are cleaned up when the journal next opens with a connection. A date change moves the entry. It does not create a second recoverable copy.
 - Account deletion requires Google reauthentication. The app blocks new cloud writes with a deletion marker, removes the journal, clears local account storage and deletes the login. A marker containing only the deletion flag remains at the old user ID. If interrupted, sign in and retry deletion. Guest entries remain separate.

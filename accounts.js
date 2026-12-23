@@ -144,9 +144,9 @@ function bindAccounts() {
 async function enterAccount(user, offer) {
   $("invitation").hidden = $("guest-actions").hidden = true;
   $("user-actions").hidden = false;
-  $("identity").textContent = user.email;
+  $("identity").textContent = [user.displayName, user.email].filter(Boolean).join(" · ");
+  $("danger-zone").hidden = !usesGoogle(user);
   feedback("account-message");
-  $("user-actions").querySelector("[data-account=erase]").hidden = !usesGoogle(user);
   if (!usesGoogle(user) || !user.emailVerified) {
     $("account-details").textContent = "Sign out and continue with a verified Google account to sync.";
     notice("Local journal only. Switch accounts in Settings.");
@@ -162,9 +162,7 @@ async function enterAccount(user, offer) {
   $("chart").replaceChildren();
   $("chart-selected").hidden = true;
   $("account-details").textContent = "Google · " + (trusted ? "Trusted device" : "Online session only");
-  $("storage-description").textContent = "Entries sync to your account. Sync also copies deletions. Export a CSV if you want an independent backup.";
   $("cloud-actions").hidden = false;
-  $("offline-mode").textContent = trusted ? "Enabled" : "Online only";
   notice("Opening your cloud journal…");
   cloud = new CloudJournal(user, trusted);
   journal = cloud;
@@ -174,14 +172,21 @@ async function enterAccount(user, offer) {
   catch (error) { cloud.fail(error); }
 }
 async function startAccounts() {
-  $("sync-chip").onclick = $("sync-help").onclick = () => {
+  $("sync-status").onclick = $("sync-chip").onclick = () => {
     renderSync();
     $("sync-dialog").showModal();
   };
+  $("sync-google").onclick = () => {
+    $("sync-dialog").close();
+    $("guest-actions").querySelector("button").click();
+  };
+  $("sync-retry").onclick = () => cloud.retrySync();
   $("close-sync").onclick = () => $("sync-dialog").close();
   for (const event of ["online", "offline"]) {
     window.addEventListener(event, () => {
-      if (cloud && event === "offline") cloud.online = false;
+      if (cloud) {
+        cloud.online = event === "online" && [cloud.primary, cloud.historySnapshot].every(s => s && !s.metadata.fromCache);
+      }
       renderSync();
     });
   }

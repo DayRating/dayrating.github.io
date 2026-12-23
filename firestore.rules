@@ -9,6 +9,19 @@ service cloud.firestore {
       // A deletion marker prevents another device from re-creating entries during erasure.
       allow get: if owner(uid);
       allow create, update: if owner(uid) && request.resource.data == {'deleting': true};
+      match /deletedEntries/{id} {
+        allow read, delete: if owner(uid);
+        allow create, update: if owner(uid)
+          && !exists(/databases/$(database)/documents/users/$(uid))
+          && request.resource.data.keys().hasOnly(['date','rating','notes','source','deletedAt'])
+          && request.resource.data.date.matches('(19|[2-9][0-9])[0-9]{2}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])')
+          && request.resource.data.rating is int
+          && request.resource.data.rating >= 0 && request.resource.data.rating <= 100
+          && request.resource.data.notes is string
+          && request.resource.data.source in ['guest', 'account']
+          && request.resource.data.deletedAt is timestamp
+          && request.resource.data.deletedAt <= request.time;
+      }
       match /entries/{date} {
         allow read, delete: if owner(uid);
         allow create, update: if owner(uid)

@@ -153,7 +153,22 @@ async function refresh(resetToday = false) {
   const rows = await source.load();
   if (journal === source) displayJournal(rows, resetToday);
 }
+function entryPreview(row) {
+  return element("p", "entry-preview", formatRating(row.rating) + "/" + ratingScale + "\n" + (row.notes || "No notes"));
+}
+function confirmSwap(current, row) {
+  const dialog = $("swap-dialog");
+  dialog.returnValue = "";
+  $("swap-current").replaceChildren(entryPreview(current));
+  $("swap-restore").replaceChildren(entryPreview(row));
+  dialog.showModal();
+  return new Promise(resolve => {
+    dialog.onclose = () => resolve(dialog.returnValue === "restore");
+  });
+}
 function renderDeleted() {
+  $("trash-count").textContent = deleted.length;
+  deleted.sort((a, b) => b.deletedAt - a.deletedAt);
   const list = $("trash-list");
   list.replaceChildren();
   if (!deleted.length) list.append(element("p", "muted", "No recently deleted entries."));
@@ -161,13 +176,20 @@ function renderDeleted() {
     const item = element("div", "actions");
     const restore = element("button", "secondary", "Restore");
     const remove = element("button", "danger", "Delete forever");
-    item.append(element("strong", "", formatDate(row.date)), restore, remove);
+    const days = Math.ceil((row.deletedAt + retention - Date.now()) / 86400000);
+    const source = row.source === "guest" ? " · Guest entry" : "";
+    item.append(element("strong", "", formatDate(row.date) + source), entryPreview(row),
+      element("span", "muted", days + (days === 1 ? " day left" : " days left")), restore, remove);
     list.append(item);
     async function change(permanent) {
       if (permanent && !confirm("Permanently delete this entry?")) return;
       try {
         restore.disabled = remove.disabled = true;
-        await writeEntries(permanent ? [] : [{ ...row, deletedAt: null }], permanent ? row.date : null);
+        feedback("trash-message");
+        const current = entries.find(entry => entry.date === row.date);
+        if (!permanent && current && !await confirmSwap(current, row)) return;
+        if (cloud && (row.archiveId || cloud.online)) await cloud.changeDeleted(row, permanent, current);
+        else await writeEntries(permanent ? [] : [{ ...row, deletedAt: null }], permanent ? row.date : null);
         await refresh(row.date === dateKey());
         saveNotice(permanent ? "Entry deleted" : "Entry restored");
       } catch (error) {
@@ -181,7 +203,7 @@ function renderDeleted() {
   }
 }
 function confirmReuse(date) {
-  return !deleted.some(row => row.date === date) ||
+  return !deleted.some(row => !row.archiveId && row.date === date) ||
     confirm("This date has a recently deleted entry. Replace it permanently?");
 }
 
@@ -559,7 +581,7 @@ $("csv-file").addEventListener("change", async event => {
     const existing = new Set(entries.map(e => e.date));
     const updates = records.filter(e => existing.has(e.date)).length;
     const additions = records.length - updates;
-    const replaces = records.filter(e => deleted.some(row => row.date === e.date)).length;
+    const replaces = records.filter(e => deleted.some(row => !row.archiveId && row.date === e.date)).length;
     if (!confirm("Import " + additions + " new entries and update " + updates + " existing entries by date?" +
       (replaces ? " This permanently replaces " + replaces + " recently deleted entries." : ""))) {
       feedback("settings-message", "Import canceled.");
@@ -588,6 +610,7 @@ function applyRatingScale() {
     // Keep any unsaved draft. Only its presentation needs to change.
     renderToday(false);
     renderHistory();
+    renderDeleted();
   }
 }
 
