@@ -5,24 +5,26 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#f4f6fa">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="app-version" content="2.0.1">
+  <meta name="app-version" content="2.1.0">
   <title>Day Rating</title>
   <link rel="manifest" href="manifest.json">
   <link rel="apple-touch-icon" href="icon-180.png">
-  <link rel="stylesheet" href="style.css?v=2.0.1">
+  <link rel="stylesheet" href="style.css?v=2.1.0">
   <script src="firebase-app-compat.js" defer></script>
   <script src="firebase-auth-compat.js" defer></script>
   <script src="firebase-firestore-compat.js" defer></script>
   <script src="firebase-config.js" defer></script>
   <script src="accounts.js" defer></script>
   <script src="cloud.js" defer></script>
-  <script src="app.js?v=2.0.1" defer></script>
-  <script src="updates.js?v=2.0.1" defer></script>
+  <script src="transfer.js" defer></script>
+  <script src="app.js?v=2.1.0" defer></script>
+  <script src="updates.js?v=2.1.0" defer></script>
 </head>
 <body>
   <header class="app-header">
     <div class="app-brand"><span class="brand-icon">↗</span><span>Day Rating</span></div>
     <span id="header-date" class="header-date"></span>
+    <button class="sync-chip" id="sync-chip" aria-haspopup="dialog" aria-controls="sync-dialog">On this device</button>
   </header>
   <main class="app-main">
     <p id="sync-notice" role="status" class="feedback" hidden></p>
@@ -34,7 +36,7 @@
     <section id="today" class="page">
       <aside id="invitation" class="card settings-card" hidden>
         <h2>Keep your journal safe and in sync</h2>
-        <p>Sign in with Google to access your entries across devices, recover your journal on a new phone, and sync changes when you're back online.</p>
+        <p>Sign in with Google to use your journal across devices. Trust a private device to edit offline and sync when you reconnect.</p>
         <div class="actions">
           <button class="primary" data-account="google">Continue with Google</button>
           <button class="secondary" id="dismiss">Maybe later</button>
@@ -95,10 +97,18 @@
           <button class="primary" data-account="google">Continue with Google</button>
         </div>
         <div id="cloud-actions" hidden>
-          <p id="sync-status" role="status"></p>
+          <strong id="sync-status" role="status"></strong>
           <p class="muted" id="last-sync"></p>
-          <button class="secondary" id="transfer" hidden>Transfer local entries</button>
+          <dl class="stats">
+            <div><dt>Offline editing</dt><dd id="offline-mode"></dd></div>
+            <div><dt>Changes waiting to sync</dt><dd id="waiting-count">Checking</dd></div>
+            <div><dt>Account entries</dt><dd id="account-count">Checking</dd></div>
+            <div><dt>Guest entries on this device</dt><dd id="guest-count">Checking</dd></div>
+          </dl>
+          <button class="secondary" id="transfer" hidden>Manage guest entries</button>
+          <p id="transfer-result" class="feedback" role="status"></p>
         </div>
+        <button class="secondary" id="sync-help" aria-haspopup="dialog">How syncing works</button>
         <div class="actions" id="user-actions" hidden>
           <button class="secondary" id="logout">Sign out</button>
           <button class="danger" data-account="erase">Delete account</button>
@@ -135,7 +145,7 @@
       <div class="card settings-card" id="app-updates-card">
         <h2>App updates</h2>
         <div class="setting-row">
-          <strong>Installed version</strong><span class="muted" id="app-version">2.0.1</span>
+          <strong>Installed version</strong><span class="muted" id="app-version">2.1.0</span>
         </div>
         <div class="setting-row">
           <div><strong>Check for updates</strong><p>Get the latest published release without deleting your journal.</p></div>
@@ -157,11 +167,31 @@
   </nav>
 
   <!-- Shared editor for adding, editing, and deleting historical entries. -->
-  <dialog id="account-dialog" class="editor">
+  <dialog id="sync-dialog" class="editor" aria-labelledby="sync-title">
+    <div class="dialog-heading"><h2 id="sync-title">How syncing works</h2><button class="icon-button" id="close-sync" aria-label="Close">×</button></div>
+    <div class="sync-detail"><strong id="sync-label"></strong><p id="sync-detail"></p></div>
+    <div class="sync-guide">
+      <p><strong>Guest journal</strong> Guest entries stay in this browser or installed app. Signing in opens a separate account journal. Copy guest entries in Settings whenever you’re ready.</p>
+      <p><strong>Trusted devices</strong> Once your journal has loaded online, you can edit it offline. Open Day Rating with a connection to send waiting changes. Wait for Synced before clearing storage or removing the app.</p>
+      <p><strong>Shared devices</strong> Leave Trust this device unchecked. You need a connection to save, and you’ll sign in again after closing the app.</p>
+      <p><strong>Two edits on the same date</strong> The last change received by the server wins, even if you made it earlier while offline.</p>
+      <p><strong>Signing out</strong> Finish syncing first. Signing out removes the offline account copy from this device and returns you to your guest journal.</p>
+      <p><strong>Backups</strong> Deletions sync too. Export a CSV from Settings for an independent copy.</p>
+    </div>
+  </dialog>
+  <dialog id="transfer-dialog" class="editor" aria-labelledby="transfer-title">
+    <h2 id="transfer-title" tabindex="-1"></h2>
+    <div id="transfer-body"></div>
+    <div id="transfer-actions"></div>
+  </dialog>
+  <dialog id="account-dialog" class="editor" aria-labelledby="account-title">
     <form id="account-form">
       <div class="dialog-heading"><h2 id="account-title"></h2><button id="cancel-auth" type="button" class="icon-button" aria-label="Close">×</button></div>
       <p id="account-help" class="muted"></p>
-      <label id="trust-label"><input type="checkbox" id="trust"> Trusted device — stay signed in and keep an offline copy of this journal here.</label>
+      <div id="trust-label">
+        <label><input type="checkbox" id="trust" aria-describedby="trust-info"> Trust this device</label>
+        <p id="trust-info" class="muted" aria-live="polite"></p>
+      </div>
       <p id="auth-message" class="feedback" role="status"></p>
       <button id="submit-auth" class="primary">Continue</button>
       <button id="restart-signin" class="secondary" type="button" hidden>Restart sign-in</button>

@@ -20,7 +20,7 @@ body { margin: 0; background: var(--bg); color: var(--text); }
 #entry-toast {
   position: fixed; z-index: 4; left: 50%; transform: translateX(-50%);
   bottom: calc(82px + env(safe-area-inset-bottom));
-  padding: 12px 20px; border-radius: 24px; white-space: nowrap;
+  padding: 12px 20px; border-radius: 24px; width: max-content; max-width: calc(100% - 24px); text-align: center;
   background: var(--text); color: var(--card); font-weight: 600;
   box-shadow: 0 4px 16px #0002; pointer-events: none; opacity: 0;
 }
@@ -40,6 +40,14 @@ h2 { font-size: 17px; letter-spacing: -.02em; }
 .app-brand { font-weight: 750; font-size: 17px; display: flex; align-items: center; gap: 9px; white-space: nowrap; }
 .brand-icon { background: #2864df; color: white; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 10px; font-size: 23px; }
 .header-date { color: var(--muted); font-size: 13px; }
+.sync-chip { border: 0; border-radius: 24px; background: var(--accent-soft); color: var(--accent); padding: 10px 12px; font-size: 13px; font-weight: 650; }
+.sync-chip[data-state="synced"] { color: #136441; background: #d6f5e4; }
+.sync-chip[data-state="waiting"], .sync-chip[data-state="offline"] { background: #ffebbd; color: #744500; }
+.sync-chip[data-state="failed"] { color: var(--danger); background: var(--bg); border: 1px solid currentColor; }
+@media (max-width: 510px) {
+  .header-date { display: none; }
+  .app-header { gap: 6px; padding-inline: 12px; }
+}
 .app-main { max-width: 720px; margin: auto; padding: 30px 20px calc(100px + env(safe-area-inset-bottom)); }
 .page { display: flex; flex-direction: column; gap: 16px; }
 .page-heading { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
@@ -114,11 +122,31 @@ textarea::placeholder { color: var(--muted); }
 .tab.active { color: var(--accent); }
 .editor { border: 1px solid var(--line); width: min(480px, calc(100% - 24px)); max-height: 90dvh; overflow-y: auto; border-radius: 22px; padding: 22px; background: var(--card); color: var(--text); }
 .editor::backdrop { background: #10182880; }
+.sync-detail, .stats { background: var(--bg); padding: 14px; border-radius: 14px; margin: 12px 0; }
+.sync-guide, #transfer-body, #transfer-actions { display: grid; gap: 14px; line-height: 1.5; font-size: 15px; overflow-wrap: anywhere; }
+.sync-guide strong { display: block; }
+#sync-detail, #trust-info { line-height: 1.5; margin-top: 6px; }
+.stats > div { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; font-size: 14px; }
+.stats > div + div { border-top: 1px solid var(--line); margin-top: 10px; padding-top: 10px; }
+.stats dd { margin: 0; font-weight: 650; font-variant-numeric: tabular-nums; text-align: right; }
+#transfer-body { margin: 14px 0 18px; }
+#transfer-body .stats { margin: 0; }
+#transfer-actions { gap: 8px; }
+#transfer-actions button { white-space: normal; }
+#transfer-body progress { width: 100%; accent-color: var(--accent); }
+#transfer-body fieldset { min-width: 0; border: 1px solid var(--line); padding: 10px; border-radius: 14px; margin: 0; }
+#transfer-body legend { font-weight: 650; font-size: 14px; }
+#transfer-body label { display: block; cursor: pointer; border-radius: 10px; padding: 10px; border: 1px solid var(--line); }
+#transfer-body label + label { margin-top: 8px; }
+#transfer-body label:has(:checked) { border-color: var(--accent); background: var(--accent-soft); }
+#transfer-body label p { white-space: pre-wrap; max-height: 9em; overflow: auto; }
+#transfer-title:focus { outline: none; }
 .actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 #identity, #account-message, #auth-message { overflow-wrap: anywhere; }
 #account-form input:not([type=checkbox]) { display: block; width: 100%; padding: 11px; margin-top: 6px; font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; }
 #invitation, #sync-notice { margin-bottom: 16px; }
-#trash-list > div, #transfer { margin-top: 12px; }
+#trash-list > div, #transfer-result:not(:empty) { margin-top: 12px; }
+#transfer { white-space: normal; }
 #trash-list strong { flex-basis: 100%; }
 summary { cursor: pointer; font-weight: 600; }
 .dialog-heading { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }

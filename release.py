@@ -14,7 +14,7 @@ import re
 import sys
 
 FILES = ["index.html", "style.css", "app.js", "updates.js", "manifest.json",
-         "accounts.js", "cloud.js", "firebase-config.js", "firebase-app-compat.js",
+         "accounts.js", "cloud.js", "transfer.js", "firebase-config.js", "firebase-app-compat.js",
          "firebase-auth-compat.js", "firebase-firestore-compat.js",
          "icon-180.png", "icon-192.png", "icon-512.png"]
 parser = argparse.ArgumentParser(description=__doc__)

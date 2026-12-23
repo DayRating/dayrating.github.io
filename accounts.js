@@ -51,6 +51,9 @@ let preparation = 0;
 async function prepareSignIn() {
   const attempt = ++preparation;
   const remember = $("trust").checked;
+  $("trust-info").textContent = remember
+    ? "Stay signed in and keep an offline copy here. Edits sync when you reopen the app online. Only trust a private device."
+    : "Online only. You’ll need a connection to save and must sign in again after closing the app.";
   $("submit-auth").disabled = true;
   feedback("auth-message", "Preparing sign-in…");
   try {
@@ -161,12 +164,28 @@ async function enterAccount(user, offer) {
   $("account-details").textContent = "Google · " + (trusted ? "Trusted device" : "Online session only");
   $("storage-description").textContent = "Entries sync to your account. Sync also copies deletions. Export a CSV if you want an independent backup.";
   $("cloud-actions").hidden = false;
+  $("offline-mode").textContent = trusted ? "Enabled" : "Online only";
   notice("Opening your cloud journal…");
   cloud = new CloudJournal(user, trusted);
   journal = cloud;
-  await cloud.start(offer);
+  guestEntries().catch(error => feedback("account-message", accountError(error), true));
+  renderSync();
+  try { await cloud.start(offer); }
+  catch (error) { cloud.fail(error); }
 }
 async function startAccounts() {
+  $("sync-chip").onclick = $("sync-help").onclick = () => {
+    renderSync();
+    $("sync-dialog").showModal();
+  };
+  $("close-sync").onclick = () => $("sync-dialog").close();
+  for (const event of ["online", "offline"]) {
+    window.addEventListener(event, () => {
+      if (cloud && event === "offline") cloud.online = false;
+      renderSync();
+    });
+  }
+  renderSync();
   const rows = await loadLocal();
   for (const row of rows) {
     if (row.deletedAt && Date.now() - row.deletedAt >= retention) await writeLocal([], row.date);

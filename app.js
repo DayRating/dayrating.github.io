@@ -81,8 +81,18 @@ function toastMessage(message) {
   toast.classList.add("visible");
   confirmationTimer = setTimeout(() => toast.classList.remove("visible"), 3000);
 }
+function saveNotice(action) {
+  if (journal === localJournal) return toastMessage(action + " on this device");
+  if (journal.failed) return;
+  if (journal.queued) {
+    journal.announceSync = true;
+    toastMessage("Saved on this device · Will sync when connected");
+  } else {
+    toastMessage(action + " and synced");
+  }
+}
 function showConfirmation(updated) {
-  toastMessage(journal.pending ? "Saved offline · Sync pending" : updated ? "Entry updated" : "Entry saved");
+  saveNotice(updated ? "Entry updated" : "Entry saved");
 }
 function sliderValue(input, output) {
   $(output).value = formatRating($(input).value);
@@ -159,7 +169,7 @@ function renderDeleted() {
         restore.disabled = remove.disabled = true;
         await writeEntries(permanent ? [] : [{ ...row, deletedAt: null }], permanent ? row.date : null);
         await refresh(row.date === dateKey());
-        toastMessage(permanent ? "Entry deleted" : "Entry restored");
+        saveNotice(permanent ? "Entry deleted" : "Entry restored");
       } catch (error) {
         feedback("trash-message", error.message, true);
       } finally {
@@ -461,6 +471,7 @@ $("delete-entry").addEventListener("click", async () => {
     await writeEntries([{ ...row, deletedAt: Date.now() }]);
     await refresh(deletingDate === dateKey());
     $("editor").close();
+    saveNotice("Entry moved to Recently Deleted");
   } catch (error) {
     feedback("editor-message", "Unable to delete. " + error.message, true);
   } finally {

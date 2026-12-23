@@ -14,6 +14,38 @@ function sameEntry(a, b) {
   return a && a.rating === b.rating && (a.notes || "") === (b.notes || "") && !a.deletedAt;
 }
 
+function renderSync() {
+  const waiting = cloud && (cloud.pending || cloud.queued);
+  const connected = cloud?.online && navigator.onLine;
+  const state = !cloud ? "guest" : cloud.failed ? "failed"
+    : !cloud.ready && navigator.onLine ? "connecting"
+    : waiting && !connected ? "waiting" : cloud.transferring && connected ? "syncing"
+    : cloud.writing || waiting ? "syncing" : !connected ? "offline" : "synced";
+  const states = {
+    guest: ["On this device", "You’re using the guest journal. Sign in to copy entries to an account."],
+    connecting: ["Connecting", "Opening your account journal. You may need a connection for the first sync."],
+    failed: ["⚠ Sync failed", cloud?.failed + " Check your connection and review the entry before trying again."],
+    waiting: ["◷ Waiting to sync", cloud?.persistent
+      ? "Your edits are on this device. Keep Day Rating open or reopen it when connected."
+      : "Keep this window open and reconnect to finish saving."],
+    syncing: ["↻ Syncing", "Waiting for the server to confirm changes. Keep Day Rating open."],
+    offline: ["☁ Offline", cloud?.persistent && cloud.ready
+      ? "You can edit this journal offline. No changes are waiting to sync."
+      : "Connect to the internet to load and edit your account journal."],
+    synced: ["✓ Synced", "The server has confirmed your account journal. Guest entries are separate."]
+  };
+  const [label, detail] = states[state];
+  $("sync-chip").dataset.state = state;
+  $("sync-chip").textContent = $("sync-label").textContent = label;
+  $("sync-detail").textContent = detail;
+  $("sync-status").textContent = state === "failed" ? label + " · " + detail : label;
+  $("waiting-count").textContent = waiting || cloud?.writing ? "Pending" : cloud?.ready && !cloud.failed ? "0" : "Unknown";
+  if (state === "synced" && cloud.announceSync) {
+    cloud.announceSync = false;
+    toastMessage("All changes synced");
+  }
+}
+
 class CloudJournal {
   constructor(user, persistent) {
     this.uid = user.uid;
@@ -25,6 +57,7 @@ class CloudJournal {
     this.online = false;
     this.ready = false;
     this.writing = 0;
+    this.queued = 0;
   }
   async start(offer) {
     if (this.persistent) await this.store.enablePersistence();
@@ -38,20 +71,23 @@ class CloudJournal {
       });
   }
   fail(error) {
-    this.failed = true;
-    $("sync-status").textContent = "Couldn't sync · " + accountError(error);
-    notice("Couldn't sync · Check Settings", true);
+    this.failed = accountError(error);
+    this.announceSync = false;
+    notice();
+    renderSync();
+    toastMessage("Couldn’t sync · Tap Sync failed for details");
   }
   receive(snapshot) {
     if (this.closed) return;
-    const wasPending = this.pending;
     this.pending = snapshot.metadata.hasPendingWrites;
     this.online = !snapshot.metadata.fromCache && navigator.onLine;
     if (!this.ready && !this.online && (!this.persistent || snapshot.empty && !localStorage.getItem("journal-ready-" + this.uid))) {
       notice("Waiting for a connection to load your journal…");
+      renderSync();
       return;
     }
     const rows = cloudRows(snapshot);
+    if (this.pending && !this.online && this.persistent) this.announceSync = true;
     const today = entries.find(row => row.date === dateKey());
     const draft = $("today-notes").value !== (today?.notes || "") ||
       Number($("today-rating").value) !== (today?.rating ?? 50);
@@ -60,20 +96,17 @@ class CloudJournal {
       this.ready = true;
       setReady(true);
     }
-    const status = this.pending ? "Sync pending" : this.online ? "Synced" : "Offline";
-    if (!this.failed) {
-      $("sync-status").textContent = status;
-      notice(status === "Synced" ? "" : status);
-    }
+    $("account-count").textContent = entries.length;
+    notice();
     if (this.online && !this.pending && !this.failed) {
       if (this.persistent) localStorage.setItem("journal-ready-" + this.uid, "1");
       $("last-sync").textContent = "Last synced " + new Date().toLocaleString();
-      if (wasPending && !this.failed) toastMessage("All changes synced");
       if (!this.checked) {
         this.checked = true;
         this.maintenance(rows).catch(error => feedback("account-message", accountError(error), true));
       }
     }
+    renderSync();
   }
   async maintenance(rows) {
     for (const row of rows) {
@@ -84,13 +117,12 @@ class CloudJournal {
         if (current?.deletedAt && current.deletedAt.toMillis() === row.deletedAt) tx.delete(ref);
       });
     }
-    const local = (await loadLocal()).filter(row => !row.deletedAt);
-    if (this.closed || !local.length) return;
-    $("transfer").hidden = false;
-    if (this.offer) {
-      while (busy && !this.closed) await new Promise(resolve => setTimeout(resolve, 100));
-      if (!this.closed) $("transfer").click();
-    }
+    const guest = await guestEntries();
+    if (this.closed || !this.offer || !guest.length) return;
+    const account = new Map(rows.map(row => [row.date, row]));
+    if (guest.every(row => sameEntry(account.get(row.date), row))) return;
+    while (busy && !this.closed) await new Promise(resolve => setTimeout(resolve, 100));
+    if (!this.closed && this.online && !this.pending && !document.querySelector("dialog[open]")) $("transfer").click();
   }
   async load() {
     return cloudRows(await this.collection.get({ source: "cache" }));
@@ -100,6 +132,7 @@ class CloudJournal {
     if ((!this.persistent || bulk) && (!navigator.onLine || !this.online)) throw new Error("Reconnect before saving or importing.");
     this.failed = false;
     this.writing++;
+    renderSync();
     try {
       for (let offset = 0; offset < Math.max(1, records.length); offset += 200) {
         const batch = this.store.batch();
@@ -114,62 +147,22 @@ class CloudJournal {
         if (this.online && navigator.onLine && await Promise.race([
           result.then(() => true), new Promise(resolve => setTimeout(() => resolve(false), 1800))
         ])) continue;
-        this.pending = true;
-        result.catch(error => this.fail(error));
+        this.queued++;
+        result.catch(error => this.fail(error)).finally(() => {
+          this.queued--;
+          renderSync();
+        });
         await this.load();
       }
     } catch (error) {
       this.fail(error);
       throw error;
-    } finally { this.writing--; }
-  }
-}
-
-async function transferLocal() {
-  if (!cloud.online || cloud.pending || cloud.closed) throw new Error("Wait for sync to finish before transferring.");
-  const local = (await loadLocal()).filter(row => !row.deletedAt);
-  if (!local.length || !confirm("Bring your entries with you? Transfer " + local.length +
-    " local entries to " + auth.currentUser.email + "? Cancel to decide later.")) return;
-  const existing = new Map(cloudRows(await cloud.collection.get({ source: "server" })).map(row => [row.date, row]));
-  const conflicts = local.filter(row => existing.has(row.date) && !sameEntry(existing.get(row.date), row));
-  const replace = !conflicts.length || confirm("Replace " + conflicts.length +
-    " conflicting cloud entries (including deleted dates) with local copies? Cancel to skip conflicts.");
-  const chosen = local.filter(row => replace || !conflicts.includes(row));
-  for (let offset = 0; offset < chosen.length; offset += 100) {
-    const group = chosen.slice(offset, offset + 100);
-    await cloud.store.runTransaction(async tx => {
-      const docs = await Promise.all(group.map(row => tx.get(cloud.collection.doc(row.date))));
-      docs.forEach((doc, i) => {
-        const row = group[i], previous = existing.get(row.date);
-        if (doc.exists && sameEntry(doc.data(), row)) return;
-        if (doc.exists !== Boolean(previous) || (previous && (doc.data().rating !== previous.rating ||
-            doc.data().notes !== previous.notes || Boolean(doc.data().deletedAt) !== Boolean(previous.deletedAt)))) {
-          throw new Error("Cloud entry changed during transfer. Review and retry. Local copies are safe.");
-        }
-        tx.set(doc.ref, cloudData(row));
-      });
-    });
-  }
-  const verified = new Map(cloudRows(await cloud.collection.get({ source: "server" })).map(row => [row.date, row]));
-  if (!chosen.every(row => sameEntry(verified.get(row.date), row))) throw new Error("Transfer not verified. Local copies retained.");
-  feedback("account-message", chosen.length + " entries verified. " + (local.length - chosen.length) + " skipped.");
-  if (chosen.length && confirm("Transfer verified. Remove only the matching transferred copies from this device's guest journal?")) {
-    await new Promise((resolve, reject) => {
-      const tx = db.transaction(STORE, "readwrite");
-      const store = tx.objectStore(STORE);
-      for (const row of chosen) {
-        const request = store.get(row.date);
-        request.onsuccess = () => { if (sameEntry(request.result, row)) store.delete(row.date); };
-      }
-      tx.oncomplete = resolve;
-      tx.onabort = () => reject(tx.error);
-    });
-    $("transfer").hidden = !(await loadLocal()).some(row => !row.deletedAt);
+    } finally { this.writing--; renderSync(); }
   }
 }
 
 async function logout(deletion = false) {
-  if (cloud?.pending || cloud?.writing) throw new Error("Reconnect and wait for pending entries to sync before signing out.");
+  if (cloud?.pending || cloud?.writing || cloud?.queued || cloud?.transferring) throw new Error("Reconnect and wait for pending entries to sync before signing out.");
   const user = auth.currentUser;
   if (deletion) {
     if (!usesGoogle(user)) throw new Error("Sign in with Google first.");
